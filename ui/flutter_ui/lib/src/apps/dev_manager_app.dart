@@ -216,7 +216,6 @@ class _DeviceEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.devices, color: Colors.blue, size: 20),
         title: Text(name, style: GoogleFonts.firaCode(fontWeight: FontWeight.w600, fontSize: 12)),
         subtitle: Text('/dev/$name', style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(

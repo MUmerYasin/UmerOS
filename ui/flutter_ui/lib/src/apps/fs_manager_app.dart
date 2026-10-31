@@ -166,7 +166,6 @@ class _FileEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.insert_drive_file, color: color, size: 20),
         title: Text(name, style: GoogleFonts.firaCode(fontWeight: FontWeight.w600, fontSize: 11)),
         subtitle: Text('Size: $size · Hash: $hash', style: GoogleFonts.inter(fontSize: 10)),
       ),
@@ -223,7 +222,6 @@ class _SnapshotEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.camera, color: color, size: 20),
         title: Text(name, style: GoogleFonts.firaCode(fontWeight: FontWeight.w600, fontSize: 12)),
         subtitle: Text('$date · $files files', style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(
@@ -330,7 +328,6 @@ class _CrdtEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.sync, color: color, size: 20),
         title: Text(name, style: GoogleFonts.firaCode(fontWeight: FontWeight.w600, fontSize: 12)),
         subtitle: Text('$type · $replicas replicas', style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(

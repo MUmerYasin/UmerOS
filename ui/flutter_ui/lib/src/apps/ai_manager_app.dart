@@ -208,7 +208,6 @@ class _ModelEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.model_training, color: color, size: 20),
         title: Text(name, style: GoogleFonts.firaCode(fontWeight: FontWeight.w600, fontSize: 12)),
         subtitle: Text('Size: $size', style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(
@@ -267,7 +266,6 @@ class _ProviderEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.cloud, color: color, size: 20),
         title: Text(name, style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 13)),
         subtitle: Text('Type: $type', style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(

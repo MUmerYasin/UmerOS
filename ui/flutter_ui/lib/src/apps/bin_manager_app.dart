@@ -200,7 +200,6 @@ class _CommandEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.terminal, color: Colors.green, size: 20),
         title: Text(name, style: GoogleFonts.firaCode(fontWeight: FontWeight.w600, fontSize: 12)),
         subtitle: Text('/bin/$name.py', style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(

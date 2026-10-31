@@ -158,7 +158,6 @@ class _BuildEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.build, color: color, size: 20),
         title: Text(name, style: GoogleFonts.firaCode(fontWeight: FontWeight.w600, fontSize: 12)),
         subtitle: Text('$type · $size', style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(
@@ -215,7 +214,6 @@ class _ReleaseEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.new_releases, color: color, size: 20),
         title: Text(version, style: GoogleFonts.firaCode(fontWeight: FontWeight.w600, fontSize: 12)),
         subtitle: Text('Released: $date', style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(
@@ -275,7 +273,6 @@ class _ArtifactEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.inventory_2, color: color, size: 20),
         title: Text(name, style: GoogleFonts.firaCode(fontWeight: FontWeight.w600, fontSize: 12)),
         subtitle: Text('$type · $size', style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(

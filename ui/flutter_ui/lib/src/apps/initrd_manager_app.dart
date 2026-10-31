@@ -277,7 +277,6 @@ class _ArchiveEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.archive, color: color, size: 20),
         title: Text(name, style: GoogleFonts.firaCode(fontWeight: FontWeight.w600, fontSize: 12)),
         subtitle: Text('Format: $format · Size: $size', style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(
@@ -335,7 +334,6 @@ class _HookEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.code, color: color, size: 20),
         title: Text(name, style: GoogleFonts.firaCode(fontWeight: FontWeight.w600, fontSize: 12)),
         subtitle: Text('Point: $point', style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(
@@ -394,7 +392,6 @@ class _ModuleEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.extension, color: color, size: 20),
         title: Text(name, style: GoogleFonts.firaCode(fontWeight: FontWeight.w600, fontSize: 12)),
         subtitle: Text('Type: $type', style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(
@@ -452,7 +449,6 @@ class _ScenarioEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.play_circle, color: color, size: 20),
         title: Text(name, style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 13)),
         subtitle: Text(description, style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(

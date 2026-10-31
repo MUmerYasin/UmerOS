@@ -470,7 +470,6 @@ class _AiAssistantAppState extends State<AiAssistantApp>
       color: Colors.amber.shade900.withValues(alpha: 0.15),
       child: ListTile(
         dense: true,
-        leading: Icon(Icons.power_off, color: Colors.amber.shade700, size: 20),
         title: const Text('AI service is offline',
             style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
         subtitle: const Text(

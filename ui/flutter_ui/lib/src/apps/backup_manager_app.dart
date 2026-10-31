@@ -172,7 +172,6 @@ class _SnapshotEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.camera, color: color, size: 20),
         title: Text(name, style: GoogleFonts.firaCode(fontWeight: FontWeight.w600, fontSize: 12)),
         subtitle: Text('$level · $date · $size', style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(
@@ -307,7 +306,6 @@ class _FilterEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.filter_list, color: color, size: 20),
         title: Text(pattern, style: GoogleFonts.firaCode(fontWeight: FontWeight.w600, fontSize: 12)),
         subtitle: Text('Type: $type', style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(

@@ -430,7 +430,6 @@ class _NetlinkEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.network_check, color: Colors.cyan, size: 20),
         title: Text(family, style: GoogleFonts.firaCode(fontWeight: FontWeight.w600, fontSize: 12)),
         subtitle: Text(description, style: GoogleFonts.inter(fontSize: 11)),
         trailing: Text('ID: $id', style: GoogleFonts.firaCode(fontSize: 11, color: Colors.grey)),
@@ -546,7 +545,6 @@ class _PerfCounter extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.speed, color: color, size: 20),
         title: Text(name, style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 13)),
         trailing: Text(value, style: GoogleFonts.inter(fontWeight: FontWeight.w700, fontSize: 13, color: color)),
       ),
@@ -602,7 +600,6 @@ class _LibEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.library_books, color: color, size: 20),
         title: Text(name, style: GoogleFonts.firaCode(fontWeight: FontWeight.w600, fontSize: 12)),
         subtitle: Text('Version $version', style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(

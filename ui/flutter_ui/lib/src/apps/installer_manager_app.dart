@@ -263,7 +263,6 @@ class _PartitionEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.storage, color: color, size: 20),
         title: Text(device, style: GoogleFonts.firaCode(fontWeight: FontWeight.w600, fontSize: 12)),
         subtitle: Text('$mount · $fs · $size', style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(

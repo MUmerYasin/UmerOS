@@ -310,7 +310,6 @@ class _MountEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.storage, color: Colors.teal, size: 20),
         title: Text('$device → $mount', style: GoogleFonts.firaCode(fontWeight: FontWeight.w600, fontSize: 12)),
         subtitle: Text('$fs · $options', style: GoogleFonts.inter(fontSize: 11)),
       ),
@@ -417,7 +416,6 @@ class _ModuleEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.extension, color: color, size: 20),
         title: Text(name, style: GoogleFonts.firaCode(fontWeight: FontWeight.w600, fontSize: 12)),
         subtitle: Text('Size: $size · Used by: $used'),
         trailing: Container(

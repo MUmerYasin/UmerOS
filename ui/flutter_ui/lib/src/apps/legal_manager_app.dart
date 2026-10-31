@@ -171,7 +171,6 @@ class _DisclaimerEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.warning, color: color, size: 20),
         title: Text(title, style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 13)),
         subtitle: Text(description, style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(
@@ -228,7 +227,6 @@ class _ConsentEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.check_circle, color: color, size: 20),
         title: Text(action, style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 13)),
         subtitle: Text('Date: $date', style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(
@@ -345,7 +343,6 @@ class _DonationEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.volunteer_activism, color: color, size: 20),
         title: Text(name, style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 13)),
         subtitle: Text('Tier: $tier', style: GoogleFonts.inter(fontSize: 11)),
         trailing: Text(amount, style: GoogleFonts.firaCode(fontSize: 12, color: Colors.green, fontWeight: FontWeight.bold)),
@@ -398,7 +395,6 @@ class _LicenseEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.description, color: color, size: 20),
         title: Text(name, style: GoogleFonts.firaCode(fontWeight: FontWeight.w600, fontSize: 12)),
         subtitle: Text('$type · $files files', style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(
@@ -456,7 +452,6 @@ class _MaintainerEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.admin_panel_settings, color: color, size: 20),
         title: Text(name, style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 13)),
         subtitle: Text('$role · Key: $keyType', style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(
@@ -518,7 +513,6 @@ class _SafetyEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.shield, color: color, size: 20),
         title: Text(check, style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 13)),
         trailing: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),

@@ -170,7 +170,6 @@ class _DeviceEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.usb, color: color, size: 20),
         title: Text(name, style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 13)),
         subtitle: Text('$device · $fs · $size', style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(
@@ -229,7 +228,6 @@ class _MediaMountEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.folder, color: color, size: 20),
         title: Text(name, style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 13)),
         subtitle: Text('$mount · $fs', style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(
@@ -290,7 +288,6 @@ class _NetworkShareEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.cloud, color: color, size: 20),
         title: Text(name, style: GoogleFonts.firaCode(fontWeight: FontWeight.w600, fontSize: 12)),
         subtitle: Text('$protocol · $host · $mount', style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(
@@ -390,7 +387,6 @@ class _PermissionEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.group, color: color, size: 20),
         title: Text(group, style: GoogleFonts.firaCode(fontWeight: FontWeight.w600, fontSize: 12)),
         trailing: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),

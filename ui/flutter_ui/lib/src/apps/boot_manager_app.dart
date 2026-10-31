@@ -192,7 +192,6 @@ class _ModuleEntry extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
-        leading: Icon(Icons.memory, color: Colors.blue, size: 20),
         title: Text(name, style: GoogleFonts.firaCode(fontWeight: FontWeight.w600, fontSize: 12)),
         subtitle: Text('/boot/$name.py', style: GoogleFonts.inter(fontSize: 11)),
         trailing: Container(
