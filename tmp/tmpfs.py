@@ -25,32 +25,21 @@ Features:
 * Snapshot export to physical disk /tmp and import from disk.
 * Zero disk I/O overhead for ephemeral process buffers.
 
-Author: UmerOS Project
-License: GPL-3.0
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
-# Normalize licence header to canonical "License: GPL-3.0" (drop redundant
-# "GNU General Public License Version 3" parenthetical; repo is GPL-3.0 per LICENSE/setup.py/README).
 from __future__ import annotations
 
-import io
 import logging
-import os
-import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 # Guard against path traversal (CWE-22) when syncing virtual files
 # to disk — a node name like "../../etc/passwd" could otherwise write anywhere.
-try:
-    from core.path_guard import safe_join, PathTraversalError
-except Exception:  # pragma: no cover - standalone fallback
-    _proj = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    if _proj not in sys.path:
-        sys.path.insert(0, _proj)
-    from core.path_guard import safe_join, PathTraversalError
+from core.path_guard import safe_join, PathTraversalError
 
 log = logging.getLogger("UmerOS.Tmp.TmpFS")
 

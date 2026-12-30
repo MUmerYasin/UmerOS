@@ -15,12 +15,15 @@
 UmerOS /sources — UNIX System V Signals Subsystem (Appendix A)
 ===================================================================
 
-Complete implementation of the POSIX & UNIX System V signal specification,
-default actions, signal masks, handlers, and dispatching engine.
+Reference catalogue of the POSIX & UNIX System V signal specification
+(signals 1-31), default actions, masks, and handlers.  Dispatch is an
+in-process simulation: send_signal invokes registered callbacks
+synchronously in this interpreter and the pid argument is informational;
+no signal is delivered to another process.
 
 
-Author: UmerOS Project
-License: GPL-3.0 (GNU General Public License Version 3) 
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
@@ -99,7 +102,7 @@ SIGNALS_BY_NAME: Dict[str, SignalSpec] = {s.name: s for s in SYSTEM_V_SIGNALS.va
 
 
 class SignalDispatcher:
-    """Simulated signal delivery and handling subsystem for UmerOS."""
+    """Simulated in-process signal delivery and handling subsystem for UmerOS."""
 
     def __init__(self) -> None:
         self._handlers: Dict[int, Callable[[int, Any], None]] = {}
@@ -131,7 +134,9 @@ class SignalDispatcher:
 
     def send_signal(self, pid: int, signum: int | str, context: Optional[Any] = None) -> Dict[str, Any]:
         """
-        Delivers a signal to a process or dispatches registered handler.
+        Simulate delivery for ``pid``: invoke the registered in-process
+        handler synchronously, or report the default action.  ``pid`` is
+        recorded in the result, but no cross-process signal is sent.
         """
         sig = self._resolve_signal(signum)
         if not sig:

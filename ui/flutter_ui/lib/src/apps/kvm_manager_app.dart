@@ -4,7 +4,7 @@
 /// memory slots, IRQ routing, and device passthrough.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class KvmManagerApp extends StatefulWidget {
   const KvmManagerApp({super.key});

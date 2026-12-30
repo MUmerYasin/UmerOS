@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'dart:math';
 import '../widgets/auto_adjust_box.dart';
 
@@ -505,7 +505,7 @@ class _SecurityAppState extends State<SecurityApp> {
                             label: const Text('Encrypt'),
                           ),
                           OutlinedButton.icon(
-                            onPressed: () {},
+                            onPressed: null,
                             icon: const Icon(Icons.lock_open, size: 18),
                             label: const Text('Decrypt'),
                           ),
@@ -530,7 +530,7 @@ class _SecurityAppState extends State<SecurityApp> {
                         _buildKeyItem('Recovery Key', 'ChaCha20', '2024-12-01'),
                         const SizedBox(height: 12),
                         FilledButton.tonal(
-                          onPressed: () {},
+                          onPressed: null,
                           child: const Text('Generate New Key', style: TextStyle(fontSize: 12)),
                         ),
                       ],

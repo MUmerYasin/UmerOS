@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev/net — Network device nodes.
+UmerOS /dev/net — Network device nodes.  [TODAY]
 
 FHS 3.0 /dev/net:
   /dev/net/tun  — TUN/TAP network device (character 10:200)

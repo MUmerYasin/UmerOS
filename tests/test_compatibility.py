@@ -38,6 +38,7 @@ from compatibility import (  # noqa: E402
     environment, knownfolders, win_shell32,
     env_registry, env_dialog, installer_env,
 )
+from compatibility.x86_runner import REG_RIP  # noqa: E402
 from compatibility.pe_loader import PeFile, PeClass          # noqa: E402
 from compatibility.dll_loader import DllLoader, ResolvedImport  # noqa: E402
 from compatibility.env_dialog import DialogScope as DlgScope  # noqa: E402
@@ -524,14 +525,14 @@ class TestX86Runner(unittest.TestCase):
         for use_jit in (False, True):
             emu = x86_runner.Emulator()
             emu.mem.write(emu.base, code)
-            emu.regs.set(15, emu.base)
+            emu.regs.set(REG_RIP, emu.base)
             if setup is not None:
                 setup(emu)
             emu.run(max_steps=steps, use_jit=use_jit,
                     hot_loop_min_steps=10 ** 9)
             results.append((
                 list(emu.regs.r),
-                emu.regs.get(15),
+                emu.regs.get(REG_RIP),
                 (emu.regs.cf, emu.regs.zf, emu.regs.sf, emu.regs.of),
             ))
         self.assertEqual(results[0][1], results[1][1],
@@ -586,7 +587,7 @@ class TestX86Runner(unittest.TestCase):
         code = b"\x48\x8B\x05" + struct.pack("<i", disp) + b"\xF4"
         emu.mem.write(emu.base, code)
         emu.mem.write_u64(emu.base + 8, 0x1122334455667788)
-        emu.regs.set(15, emu.base)
+        emu.regs.set(REG_RIP, emu.base)
         emu.run(max_steps=8, use_jit=True, hot_loop_min_steps=10 ** 9)
         self.assertEqual(emu.regs.get(0), 0x1122334455667788)
 
@@ -658,7 +659,7 @@ class TestX86Runner(unittest.TestCase):
             return 0
 
         addr = emu.install_thunk("KERNEL32.dll!Test", spy)
-        emu.regs.set(15, addr)     # would call the thunk via 0xCC
+        emu.regs.set(REG_RIP, addr)     # would call the thunk via 0xCC
         # A block that starts exactly at the thunk's 0xCC byte.
         emu._validate_block(addr, 1)
         self.assertEqual(calls, [],
@@ -679,7 +680,7 @@ class TestX86Runner(unittest.TestCase):
         # push -1 ; hlt
         code = b"\x68\xFF\xFF\xFF\xFF" + b"\xF4"
         emu.mem.write(emu.base, code)
-        emu.regs.set(15, emu.base)
+        emu.regs.set(REG_RIP, emu.base)
         emu.run(max_steps=10)
         self.assertEqual(emu.mem.read_u64(emu.stack_top - 0x100 - 8),
                          0xFFFFFFFFFFFFFFFF)
@@ -696,13 +697,13 @@ class TestX86Runner(unittest.TestCase):
         ret_target = emu.base + 8           # where ret should land (hlt)
         emu.mem.write(emu.base, b"\x68" + struct.pack("<I", ret_target))
         emu.mem.write(emu.base + 5, b"\xC2\x08\x00\xF4")
-        emu.regs.set(15, emu.base)
+        emu.regs.set(REG_RIP, emu.base)
         emu.run(max_steps=10)
         # `push imm32` -> RSP = rsp0 - 8.
         # `ret 8` pops the 8-byte return addr (RSP -> rsp0) and then
         # adds 8 (RSP -> rsp0 + 8).
         self.assertEqual(emu.regs.get(4), rsp0 + 8)
-        self.assertEqual(emu.regs.get(15), ret_target)
+        self.assertEqual(emu.regs.get(REG_RIP), ret_target)
 
     def test_arith_and_flags(self) -> None:
         from compatibility import x86_runner
@@ -715,7 +716,7 @@ class TestX86Runner(unittest.TestCase):
             b"\xF4"                        # hlt
         )
         emu.mem.write(emu.base, code)
-        emu.regs.set(15, emu.base)
+        emu.regs.set(REG_RIP, emu.base)
         emu.run(max_steps=20)
         self.assertEqual(emu.regs.get(0), 0x2F)
         self.assertEqual(emu.regs.zf, 1)
@@ -725,8 +726,12 @@ class TestX86Runner(unittest.TestCase):
         """A thunk should run the registered callable and return to caller."""
         from compatibility import x86_runner
         emu = x86_runner.Emulator()
-        # Install a thunk that returns 0x42 in rax.
-        thunk = emu.install_thunk("demo!SetValue", lambda e: e.regs.set(0, 0x42))
+        # Install a thunk that returns 0x42 in rax.  A stub only receives
+        # the emulator object when its single parameter is named ``emu``
+        # (or ``emulator``); anything else is treated as a Win32 stub
+        # that takes the register arguments.
+        thunk = emu.install_thunk("demo!SetValue",
+                                  lambda emu: emu.regs.set(0, 0x42))
         # Write a tiny program: sub rsp, 0x28; call [rip+disp]; add rsp, 0x28; hlt
         # ``[rip+disp]`` reads the 8-byte address to call from the
         # resolved address.  We arrange that address by writing the
@@ -741,7 +746,7 @@ class TestX86Runner(unittest.TestCase):
         code += b"\x48\x83\xC4\x28"                                   # add rsp, 0x28
         code += b"\xF4"                                               # hlt
         emu.mem.write(emu.base, bytes(code))
-        emu.regs.set(15, emu.base)
+        emu.regs.set(REG_RIP, emu.base)
         emu.run(max_steps=20)
         self.assertEqual(emu.regs.get(0), 0x42)
         self.assertEqual(emu.regs.r[4], emu.stack_top - 0x100)  # rsp restored
@@ -764,7 +769,7 @@ class TestX86Runner(unittest.TestCase):
         code += b"\x48\x89\x05" + struct.pack("<i", disp)         # mov [rip+disp], rax
         code += b"\xF4"
         emu.mem.write(emu.base, bytes(code))
-        emu.regs.set(15, emu.base)
+        emu.regs.set(REG_RIP, emu.base)
         emu.run(max_steps=20)
         self.assertEqual(emu.mem.read_u64(target), 0xCAFEBABE)
 
@@ -808,7 +813,7 @@ class TestWin32Runner(unittest.TestCase):
             imports={"KERNEL32.DLL": {"GetTickCount": _fake_tick}},
         )
         runner.load_pe(pe, raw_image=blob)
-        runner.emulator.regs.set(15, 0x1000)
+        runner.emulator.regs.set(REG_RIP, 0x1000)
         rc = runner.emulator.run(max_steps=50)
         self.assertEqual(rc, 0)
         self.assertEqual(runner.emulator.mem.read_u64(0x3000), 12345)
@@ -829,7 +834,7 @@ class TestWin32Runner(unittest.TestCase):
             imports={},
         )
         runner.load_pe(pe, raw_image=blob)
-        runner.emulator.regs.set(15, 0x1000)
+        runner.emulator.regs.set(REG_RIP, 0x1000)
         rc = runner.emulator.run(max_steps=50)
         self.assertEqual(rc, 0)
         # Both stores should be 0 (the missing-stub return value).

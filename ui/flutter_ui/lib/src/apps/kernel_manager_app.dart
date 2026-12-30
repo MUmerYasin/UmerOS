@@ -5,7 +5,9 @@
 
 import 'dart:async';
 import 'dart:math';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../services/frame_telemetry.dart';
 
 /// QoS Tier representation
 enum KernelQoSTier {
@@ -127,6 +129,7 @@ class _KernelManagerAppState extends State<KernelManagerApp>
   int _selectedTab = 0;
   Timer? _telemetryTimer;
   final Random _rand = Random();
+  late final FrameTelemetry _frameTelemetry;
 
   // Metrics
   double _lastFrameMs = 14.2;
@@ -151,12 +154,19 @@ class _KernelManagerAppState extends State<KernelManagerApp>
   @override
   void initState() {
     super.initState();
+    _frameTelemetry = FrameTelemetry(
+      onFrameReport: (ms, dropped) {
+        _lastFrameMs = ms;
+        _isBackgroundThrottled = dropped;
+      },
+    );
     _initData();
     _startTelemetry();
   }
 
   @override
   void dispose() {
+    _frameTelemetry.stop();
     _telemetryTimer?.cancel();
     super.dispose();
   }
@@ -316,8 +326,9 @@ class _KernelManagerAppState extends State<KernelManagerApp>
         _overallCpuUsage = max(10.0, min(85.0, _overallCpuUsage + (_rand.nextDouble() * 6 - 3)));
         _totalContextSwitches += _rand.nextInt(45) + 15;
 
-        _lastFrameMs = max(8.0, min(24.0, 13.5 + (_rand.nextDouble() * 5.0 - 2.0)));
-        _isBackgroundThrottled = _lastFrameMs > 16.67;
+        _frameTelemetry.recordFrame(
+          max(8.0, min(24.0, 13.5 + (_rand.nextDouble() * 5.0 - 2.0))),
+        );
 
         for (var task in _liveTasks) {
           if (task.progress < 1.0) {
@@ -333,8 +344,7 @@ class _KernelManagerAppState extends State<KernelManagerApp>
 
   void _simulateFrameDrop() {
     setState(() {
-      _lastFrameMs = 28.5;
-      _isBackgroundThrottled = true;
+      _frameTelemetry.recordFrame(28.5);
     });
 
     ScaffoldMessenger.of(context).showSnackBar(

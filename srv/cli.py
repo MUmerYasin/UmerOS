@@ -27,8 +27,8 @@ Usage:
     python -m srv.cli backup <name> [--format tar.gz|zip]
     python -m srv.cli restore <archive> [--overwrite]
 
-Author: UmerOS Project
-License: GPL-3.0 (GNU General Public License Version 3) 
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations

@@ -1,6 +1,18 @@
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
 # UmerOS /srv — Site-Specific Service Data Hierarchy
 # ===================================================
-# GPL-3.0 — see LICENSE and README for details.
 #
 # The ``/srv`` filesystem hierarchy, managing site-specific data
 # served by the system (WWW, FTP, Git, Rsync, TFTP, Samba, NFS).
@@ -16,12 +28,14 @@
 # manager     - SrvManager (master coordinator, registry persistence, auto-discovery)
 # cli         - srv_ctl command line utility
 #
-# Author: UmerOS Project
-# License: GPL-3.0 (GNU General Public License Version 3)
 # [REFERENCE-ONLY] Not reachable from main.py — see docs/reference_corpus.md
+
 
 """
 UmerOS /srv — Site-Specific Service Data Hierarchy.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
@@ -36,6 +50,7 @@ __all__: list[str] = []
 try:
     from .fhs import (
         DEFAULT_SRV_ROOT,
+        default_srv_root,
         PROHIBITED_IN_SRV,
         STANDARD_PROTOCOL_DIRS,
         FHSValidationResult,
@@ -45,6 +60,7 @@ try:
     )
     __all__ += [
         "DEFAULT_SRV_ROOT",
+        "default_srv_root",
         "PROHIBITED_IN_SRV",
         "STANDARD_PROTOCOL_DIRS",
         "FHSValidationResult",
@@ -118,14 +134,16 @@ try:
     from .backup import (
         BackupManifest,
         SrvBackupManager,
+        default_backup_dir,
     )
-    __all__ += ["BackupManifest", "SrvBackupManager"]
+    __all__ += ["BackupManifest", "SrvBackupManager", "default_backup_dir"]
 except ImportError:
     pass
 
 try:
     from .manager import (
         SrvManager,
+        default_registry_path,
         get_default_manager,
         get_service_path,
         list_services,
@@ -133,6 +151,7 @@ try:
     )
     __all__ += [
         "SrvManager",
+        "default_registry_path",
         "get_default_manager",
         "get_service_path",
         "list_services",

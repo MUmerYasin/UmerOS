@@ -26,9 +26,14 @@ Reference: Filesystem Hierarchy - /usr/X11R6/lib/modules
   - Input drivers (evdev, synaptics, wacom)
   - Extension modules (GLX, DRI, Composite)
   - Font modules (freetype, type1)
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+from core.usr_root import usr_str
 
 from dataclasses import dataclass, field
 from enum import IntEnum
@@ -37,7 +42,7 @@ from typing import Any, Dict, List, Optional
 
 # ─── Constants ───────────────────────────────────────────────────────────────
 
-X11_MODULES_PATH = "/usr/X11R6/lib/modules"
+X11_MODULES_PATH = usr_str("X11R6/lib/modules")
 
 MODULE_CATEGORIES = {
     "VIDEO": "Video/display drivers",
@@ -253,3 +258,36 @@ def refresh() -> X11ModulesManager:
     global _global_x11_modules_manager
     _global_x11_modules_manager = X11ModulesManager()
     return _global_x11_modules_manager
+
+
+__all__ = [
+    "DEFAULT_EXTENSION_MODULES",
+    "DEFAULT_INPUT_DRIVERS",
+    "DEFAULT_VIDEO_DRIVERS",
+    "MODULE_CATEGORIES",
+    "ModuleCategory",
+    "ModuleStatus",
+    "X11ModulesManager",
+    "X11_MODULES_PATH",
+    "XModule",
+    "XModuleGroup",
+    "get_global_x11_modules_manager",
+    "initialize",
+    "refresh",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

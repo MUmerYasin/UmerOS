@@ -25,12 +25,10 @@ Features:
 * Support for tar.gz and zip formats.
 * Safety checks to prevent accidental clobbering without explicit flags.
 
-Author: UmerOS Project
-License: GPL-3.0
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
-# Normalize licence header to canonical "License: GPL-3.0" (drop redundant
-# "GNU General Public License Version 3" parenthetical; repo is GPL-3.0 per LICENSE/setup.py/README).
 from __future__ import annotations
 
 import json
@@ -49,36 +47,37 @@ from typing import Any, Dict, List, Optional
 # manifest `service_name`.
 import sys
 
-try:
-    from core.path_guard import safe_join, PathTraversalError
-except Exception:  # pragma: no cover - standalone fallback
-    _proj = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    if _proj not in sys.path:
-        sys.path.insert(0, _proj)
-    from core.path_guard import safe_join, PathTraversalError
+from core.path_guard import safe_join, PathTraversalError
 
 # Gate the destructive restore path behind the zero-trust capability
 # bridge. `restore_backup` overwrites/rmtrees a service tree, so it must require
 # the `srv.backup` capability when a CapabilityManager is wired (fail-closed).
-try:
-    from core.capability_gate import gate, CAP_BACKUP
-except Exception:  # pragma: no cover - standalone fallback
-    _proj = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    if _proj not in sys.path:
-        sys.path.insert(0, _proj)
-    from core.capability_gate import gate, CAP_BACKUP
+from core.capability_gate import gate, CAP_BACKUP
 
 # `tarfile.extractall(filter=...)` only exists on Python >= 3.12.  On
 # older interpreters this stays empty; the explicit member guard below
 # (_assert_safe_tar_members) is what actually refuses tar-slip (H265) there.
 _FILTER_KW = {} if sys.version_info < (3, 12) else {"filter": "data"}
 
-from .fhs import DEFAULT_SRV_ROOT
+from .fhs import DEFAULT_SRV_ROOT, default_srv_root
 from .service import ServiceRecord
 
 log = logging.getLogger("UmerOS.Srv.Backup")
 
-DEFAULT_BACKUP_DIR = Path("UmerOS/var/backups/srv") if os.name == "nt" else Path("/var/backups/srv")
+BACKUP_DIR_ENV_VAR = "UMEROS_SRV_BACKUP_DIR"
+
+
+def default_backup_dir() -> Path:
+    """Resolve the backup directory at runtime (env override, per-user or /var)."""
+    override = os.environ.get(BACKUP_DIR_ENV_VAR)
+    if override:
+        return Path(override).expanduser()
+    if os.name == "nt":
+        return Path.home() / ".umeros" / "var" / "backups" / "srv"
+    return Path("/var/backups/srv")
+
+
+DEFAULT_BACKUP_DIR = default_backup_dir()
 
 
 def _assert_safe_tar_members(tar: tarfile.TarFile) -> None:
@@ -134,10 +133,11 @@ class BackupManifest:
 class SrvBackupManager:
     """Manages backup, archive, export, and restore operations for /srv."""
 
-    def __init__(self, backup_dir: Path | str = DEFAULT_BACKUP_DIR, srv_root: Path | str = DEFAULT_SRV_ROOT) -> None:
-        self.backup_dir = Path(backup_dir).resolve()
-        self.srv_root = Path(srv_root).resolve()
-        self.backup_dir.mkdir(parents=True, exist_ok=True)
+    def __init__(self, backup_dir: Path | str | None = None, srv_root: Path | str | None = None) -> None:
+        resolved_backup = default_backup_dir() if backup_dir is None else Path(backup_dir)
+        resolved_srv = default_srv_root() if srv_root is None else Path(srv_root)
+        self.backup_dir = resolved_backup.expanduser().resolve()
+        self.srv_root = resolved_srv.expanduser().resolve()
 
     def create_backup(
         self,
@@ -149,6 +149,7 @@ class SrvBackupManager:
         """
         Creates a compressed backup archive of a service directory.
         """
+        self.backup_dir.mkdir(parents=True, exist_ok=True)
         service_path = Path(service_path).resolve()
         if not service_path.exists():
             raise FileNotFoundError(f"Service path '{service_path}' does not exist.")

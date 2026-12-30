@@ -18,30 +18,26 @@ UmerOS /tmp — Master Temporary Filesystem Coordinator
 Central manager for transient files, sockets, process locks, and in-memory
 buffers across the /tmp hierarchy in UmerOS.
 
-Author: UmerOS Project
-License: GPL-3.0 (GNU General Public License Version 3)
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
 
 import logging
-import os
-import shutil
-import time
+import threading
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional
 
 from .fhs import (
-    DEFAULT_TMP_ROOT,
-    PROTECTED_SOCKET_DIRS,
-    FHSValidationResult,
     FHSValidator,
+    default_tmp_root,
 )
 from .hierarchy import TmpHierarchy
 from .lockfile import ProcessLock
-from .permissions import TmpPermissionManager, TmpSecurityAuditResult
+from .permissions import TmpPermissionManager
 from .reaper import ReapReport, TmpReaper
-from .secure_io import SecureIO, SecureTempDir, SecureTempFile
+from .secure_io import SecureIO
 from .tmpfs import TmpFS
 
 log = logging.getLogger("UmerOS.Tmp.Manager")
@@ -52,12 +48,12 @@ class TmpManager:
     Master coordinator for /tmp in UmerOS.
     """
 
-    def __init__(self, tmp_root: Path | str = DEFAULT_TMP_ROOT) -> None:
-        self.root = Path(tmp_root).resolve()
+    def __init__(self, tmp_root: Path | str | None = None) -> None:
+        root = default_tmp_root() if tmp_root is None else Path(tmp_root)
+        self.root = root.expanduser().resolve()
         self.hierarchy = TmpHierarchy(self.root)
         self.reaper = TmpReaper(self.root)
         self.tmpfs = TmpFS()
-        self._ensure_initialized()
 
     def _ensure_initialized(self) -> None:
         """Bootstraps root and socket folders if not yet present."""
@@ -176,28 +172,59 @@ class TmpManager:
 
 
 # ── Global API Helpers ───────────────────────────────────────────────────
+# H287: the module-level singleton is created lazily and is *side-effect-free*
+# by default.  Constructing ``TmpManager`` no longer creates/chmod's ``/tmp``
+# (H279), and provisioning the socket skeletons now requires an explicit opt-in
+# via ``bootstrap=True`` or ``mgr.hierarchy.bootstrap()``.  ``tmp_root`` applies
+# only on first creation; call ``reset_default_tmp_manager()`` to reconfigure.
 
 _global_tmp_manager: Optional[TmpManager] = None
+_global_tmp_manager_lock = threading.Lock()
 
 
-def get_default_tmp_manager() -> TmpManager:
+def get_default_tmp_manager(
+    tmp_root: Path | str | None = None,
+    *,
+    bootstrap: bool = False,
+) -> TmpManager:
+    """Return the process-wide ``TmpManager``, creating it on first use.
+
+    Creation does not touch the filesystem; pass ``bootstrap=True`` (or call
+    ``mgr.hierarchy.bootstrap()``) to explicitly provision the /tmp socket
+    skeletons and sticky-bit permissions.
+    """
     global _global_tmp_manager
     if _global_tmp_manager is None:
-        _global_tmp_manager = TmpManager()
+        with _global_tmp_manager_lock:
+            if _global_tmp_manager is None:
+                _global_tmp_manager = TmpManager(tmp_root=tmp_root)
+                if bootstrap:
+                    _global_tmp_manager.hierarchy.bootstrap()
     return _global_tmp_manager
 
 
+def reset_default_tmp_manager() -> None:
+    """Discard the cached global ``TmpManager`` (for reconfiguration/tests)."""
+    global _global_tmp_manager
+    with _global_tmp_manager_lock:
+        _global_tmp_manager = None
+
+
 def mktemp(template: str = "tmp.XXXXXXXXXX", directory: bool = False) -> Path:
+    """Create a single temporary name under the default root (no bootstrap)."""
     return get_default_tmp_manager().mktemp(template=template, directory=directory)
 
 
 def get_temp_file(prefix: str = "tmp.", suffix: str = "") -> Path:
+    """Create a single temporary file under the default root (no bootstrap)."""
     return get_default_tmp_manager().create_temp_file(prefix=prefix, suffix=suffix)
 
 
 def get_temp_dir(prefix: str = "tmp.", suffix: str = "") -> Path:
+    """Create a single temporary directory under the default root (no bootstrap)."""
     return get_default_tmp_manager().create_temp_dir(prefix=prefix, suffix=suffix)
 
 
 def clean_temp(max_age_seconds: Optional[float] = None) -> ReapReport:
+    """Run the age-based reaper against the default root (no bootstrap)."""
     return get_default_tmp_manager().clean(max_age_seconds=max_age_seconds)

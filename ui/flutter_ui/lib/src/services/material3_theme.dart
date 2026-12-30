@@ -7,7 +7,7 @@
 /// Reference: https://m3.material.io/
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// M3 shape scale — corner radii matching the Material 3 spec.
 class M3Shape {

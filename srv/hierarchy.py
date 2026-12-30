@@ -36,8 +36,8 @@ the single-tree paradigm per service described.
    Protects existing site data from unintended deletion or overwriting during
    re-provisioning or system maintenance.
 
-Author: UmerOS Project
-License: GPL-3.0 (GNU General Public License Version 3) 
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
@@ -57,6 +57,7 @@ from core.path_guard import PathTraversalError, safe_join
 
 from .fhs import (
     DEFAULT_SRV_ROOT,
+    default_srv_root,
     STANDARD_PROTOCOL_DIRS,
     FHSValidator,
     OrganizationScheme,
@@ -95,9 +96,9 @@ class SrvHierarchy:
     for the /srv filesystem hierarchy.
     """
 
-    def __init__(self, srv_root: Path | str = DEFAULT_SRV_ROOT) -> None:
-        self.root = Path(srv_root).resolve()
-        self._ensure_root()
+    def __init__(self, srv_root: Path | str | None = None) -> None:
+        root = default_srv_root() if srv_root is None else Path(srv_root)
+        self.root = root.expanduser().resolve()
 
     def _ensure_root(self) -> None:
         """Ensure that the /srv root directory exists."""

@@ -19,8 +19,13 @@ Manages desktop session entries:
 - Wayland desktop sessions (.desktop files)
 - Session metadata (name, command, desktop names)
 - Session icons
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 from __future__ import annotations
+from core.usr_root import usr_path, usr_str
+
 from enum import IntEnum
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -65,18 +70,18 @@ class DesktopSession:
         }
 
 
-XSESSIONS_PATH = "/usr/share/xsessions"
-WAYLAND_SESSIONS_PATH = "/usr/share/wayland-sessions"
+XSESSIONS_PATH = usr_str("share/xsessions")
+WAYLAND_SESSIONS_PATH = usr_str("share/wayland-sessions")
 
 
 class XDGSessionManager:
     """Manages desktop session entries"""
 
-    def __init__(self):
+    def __init__(self, usr_root: str | Path | None = None):
         self._x11_sessions: Dict[str, DesktopSession] = {}
         self._wayland_sessions: Dict[str, DesktopSession] = {}
-        self._x11_path = Path(XSESSIONS_PATH)
-        self._wayland_path = Path(WAYLAND_SESSIONS_PATH)
+        self._x11_path = usr_path("share/xsessions", root=usr_root)
+        self._wayland_path = usr_path("share/wayland-sessions", root=usr_root)
         self._initialized = False
 
     def initialize(self) -> bool:
@@ -199,3 +204,31 @@ def initialize() -> bool:
 
 def refresh() -> bool:
     return get_global_xdg_session_manager().refresh()
+
+
+__all__ = [
+    "DesktopSession",
+    "SessionType",
+    "WAYLAND_SESSIONS_PATH",
+    "XDGSessionManager",
+    "XSESSIONS_PATH",
+    "get_global_xdg_session_manager",
+    "initialize",
+    "refresh",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

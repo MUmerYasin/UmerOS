@@ -10,7 +10,8 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+
+import 'package:http/http.dart' as http;
 
 class AiServiceException implements Exception {
   AiServiceException(this.message, {this.statusCode});
@@ -213,10 +214,11 @@ class DownloadJob {
 typedef VoidCall = void Function();
 
 class AiService {
-  AiService._();
+  AiService({this._client, String? baseUrl})
+      : baseUrl = baseUrl ?? defaultBaseUrl;
 
   /// Process-wide client. Tests may swap it via [AiService.testOverride].
-  static AiService instance = AiService._();
+  static AiService instance = AiService();
 
   static VoidCall testOverride(AiService fake) {
     final real = instance;
@@ -224,15 +226,22 @@ class AiService {
     return () => instance = real;
   }
 
-  static const String defaultBaseUrl = 'http://127.0.0.1:8421';
+  static const String defaultBaseUrl = String.fromEnvironment(
+    'UMEROS_AI_URL',
+    defaultValue: 'http://127.0.0.1:8421',
+  );
 
-  String baseUrl = defaultBaseUrl;
+  String baseUrl;
 
   static const Duration _timeout = Duration(seconds: 180);
 
-  HttpClient? _client;
-  HttpClient get _http =>
-      _client ??= HttpClient()..connectionTimeout = const Duration(seconds: 8);
+  http.Client? _client;
+  http.Client get _http => _client ??= http.Client();
+
+  void dispose() {
+    _client?.close();
+    _client = null;
+  }
 
   // ── plumbing ────────────────────────────────────────────────────────────
 
@@ -240,31 +249,32 @@ class AiService {
       {Map<String, dynamic>? body, Duration? timeout}) async {
     final uri = Uri.parse('$baseUrl$path');
     final effectiveTimeout = timeout ?? _timeout;
+    final headers = <String, String>{'Accept': 'application/json'};
+    if (body != null) {
+      headers['Content-Type'] = 'application/json';
+    }
+    final encoded = body == null ? null : jsonEncode(body);
     try {
-      final future = switch (method) {
-        'POST' => _http.postUrl(uri),
-        'PATCH' => _http.patchUrl(uri),
-        'DELETE' => _http.deleteUrl(uri),
-        _ => _http.getUrl(uri),
+      final Future<http.Response> future = switch (method) {
+        'POST' => _http.post(uri, headers: headers, body: encoded),
+        'PATCH' => _http.patch(uri, headers: headers, body: encoded),
+        'DELETE' => _http.delete(uri, headers: headers, body: encoded),
+        _ => _http.get(uri, headers: headers),
       };
-      final rq = await future.timeout(const Duration(seconds: 10));
-      if (body != null) {
-        rq.headers.contentType = ContentType.json;
-        rq.write(jsonEncode(body));
-      }
-      final rs = await rq.close().timeout(effectiveTimeout);
-      return await _decode(rs);
-    } on SocketException catch (e) {
-      throw AiServiceException('AI backend unreachable (${e.message})');
-    } on HttpException catch (e) {
+      final rs = await future.timeout(effectiveTimeout);
+      return _decode(rs);
+    } on http.ClientException catch (e) {
       throw AiServiceException('AI backend unreachable (${e.message})');
     } on TimeoutException {
       throw AiServiceException('AI backend timed out.');
+    } catch (e) {
+      if (e is AiServiceException) rethrow;
+      throw AiServiceException('AI backend unreachable ($e)');
     }
   }
 
-  Future<dynamic> _decode(HttpClientResponse rs) async {
-    final text = await rs.transform(utf8.decoder).join();
+  dynamic _decode(http.Response rs) {
+    final text = utf8.decode(rs.bodyBytes, allowMalformed: true);
     Map<String, dynamic>? errBody;
     try {
       final decoded = jsonDecode(text);
@@ -333,23 +343,30 @@ class AiService {
     String? model,
   }) async {
     final uri = Uri.parse('$baseUrl/api/ai/chat');
-    final rq = await _http
-        .postUrl(uri)
-        .then((r) {
-          r.headers.contentType = ContentType.json;
-          r.write(jsonEncode({
-            'message': message,
-            'session_id': sessionId,
-            'provider_id': ?providerId,
-            'model': ?model,
-            'stream': true,
-          }));
-          return r;
-        })
-        .timeout(const Duration(seconds: 15));
-    final rs = await rq.close().timeout(_timeout);
+    final req = http.Request('POST', uri)
+      ..headers['Content-Type'] = 'application/json'
+      ..headers['Accept'] = 'text/event-stream'
+      ..body = jsonEncode({
+        'message': message,
+        'session_id': sessionId,
+        'provider_id': ?providerId,
+        'model': ?model,
+        'stream': true,
+      });
+
+    final http.StreamedResponse rs;
+    try {
+      rs = await _http.send(req).timeout(_timeout);
+    } on http.ClientException catch (e) {
+      throw AiServiceException('AI backend unreachable (${e.message})');
+    } on TimeoutException {
+      throw AiServiceException('AI backend timed out.');
+    } catch (e) {
+      throw AiServiceException('AI backend unreachable ($e)');
+    }
+
     if (rs.statusCode != 200) {
-      final text = await rs.transform(utf8.decoder).join();
+      final text = await rs.stream.bytesToString();
       String detail = text.trim();
       try {
         detail =
@@ -359,7 +376,7 @@ class AiService {
     }
 
     final buf = StringBuffer();
-    await for (final raw in rs
+    await for (final raw in rs.stream
         .transform(utf8.decoder)
         .transform(const LineSplitter())) {
       var line = raw.trim();

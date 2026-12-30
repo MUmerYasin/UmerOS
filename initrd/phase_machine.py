@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Umer OS Initrd Phase Machine
+Umer OS Initrd Phase Machine  [TODAY]
 ============================
 State machine that drives the eight boot phases
 ``/initrd`` reference.

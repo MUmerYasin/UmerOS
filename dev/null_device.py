@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev/null — Discard device.
+UmerOS /dev/null — Discard device.  [TODAY]
 
 FHS 3.0 /dev/null:
   /dev/null — The null device. Writes succeed, data is discarded.

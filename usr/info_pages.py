@@ -20,9 +20,14 @@ Reference: Filesystem Hierarchy - /usr/share/info
   /usr/share/info contains GNU Info documentation files.
   These are part of the GNU documentation system, providing
   hypertext navigation through documentation via info readers.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+from core.usr_root import usr_str
 
 import re
 from dataclasses import dataclass, field
@@ -34,8 +39,8 @@ from typing import Any, Dict, List, Optional, Set
 # ─── Constants ───────────────────────────────────────────────────────────────
 
 INFO_PATHS = [
-    "/usr/share/info",
-    "/usr/local/share/info",
+    usr_str("share/info"),
+    usr_str("local/share/info"),
 ]
 
 INFO_EXTENSIONS = {".info", ".info.gz", ".info.bz2", ".info.xz", ".texinfo"}
@@ -500,3 +505,41 @@ def get_global_info_manager() -> InfoPagesManager:
         _global_info_manager = InfoPagesManager()
         _global_info_manager.initialize()
     return _global_info_manager
+
+
+__all__ = [
+    "CHAPTER_MARKERS",
+    "INFO_EXTENSIONS",
+    "INFO_PATHS",
+    "InfoEntry",
+    "InfoFile",
+    "InfoFormat",
+    "InfoNode",
+    "InfoNodeType",
+    "InfoPagesManager",
+    "InfoRelation",
+    "InfoSearchResult",
+    "InfoTOC",
+    "MENU_END",
+    "MENU_START",
+    "NODE_MARKER",
+    "NODE_START",
+    "SECTION_MARKERS",
+    "get_global_info_manager",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

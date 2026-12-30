@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS udevadm — Device manager query/control command.
+UmerOS udevadm — Device manager query/control command.  [TODAY]
 
 FHS 3.0 /dev:
   udevadm — Query and control udevd. it's used to:

@@ -15,8 +15,13 @@
 Comprehensive Test Suite for UmerOS /srv Filesystem Hierarchy System
 =====================================================================
 
-Verifies all components of the /srv subsystem 
+Verifies all components of the /srv subsystem
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
+
+from __future__ import annotations
 
 import json
 import os
@@ -24,14 +29,6 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
-
-# Add project root and srv folder to sys.path
-_srv_dir = Path(__file__).resolve().parent
-_root_dir = _srv_dir.parent
-if str(_root_dir) not in sys.path:
-    sys.path.insert(0, str(_root_dir))
-if str(_srv_dir) not in sys.path:
-    sys.path.insert(0, str(_srv_dir))
 
 
 def test_imports() -> bool:
@@ -355,5 +352,11 @@ def run_all_tests() -> bool:
 
 
 if __name__ == "__main__":
+    # Running this file directly puts ``srv/`` on sys.path[0]; add only
+    # the project root so the package-qualified imports resolve without
+    # mutating sys.path when this module is imported or collected.
+    _root_dir = Path(__file__).resolve().parent.parent
+    if str(_root_dir) not in sys.path:
+        sys.path.insert(0, str(_root_dir))
     success = run_all_tests()
     sys.exit(0 if success else 1)

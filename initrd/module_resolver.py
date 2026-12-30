@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Umer OS Initrd Module Resolver
+Umer OS Initrd Module Resolver  [TODAY]
 ==============================
 Decides which kernel modules must be loaded into the initrd so the
 real root filesystem can be mounted.

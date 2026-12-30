@@ -9,7 +9,7 @@
 /// badge in its header.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class DataSourceBadge extends StatelessWidget {
   /// True when the surrounding screen is showing simulated data.

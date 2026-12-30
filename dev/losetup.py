@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS losetup — Loop device management.
+UmerOS losetup — Loop device management.  [TODAY]
 
 FHS 3.0 /dev:
   losetup — Set up and control loop devices. Loop devices allow

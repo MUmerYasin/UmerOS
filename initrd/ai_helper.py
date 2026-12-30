@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Umer OS Initrd AI Helper
+Umer OS Initrd AI Helper  [TODAY]
 ========================
 Optional AI-driven enhancement for the initrd module resolver.
 

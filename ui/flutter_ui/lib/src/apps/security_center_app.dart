@@ -3,7 +3,7 @@
 /// Desktop control panel for the UmerOS security subsystem.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../widgets/auto_adjust_box.dart';
@@ -320,13 +320,13 @@ class _FirewallTab extends StatelessWidget {
           Row(
             children: [
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.add, size: 16),
                 label: const Text('Add Rule'),
               ),
               const SizedBox(width: 8),
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.refresh, size: 16),
                 label: const Text('Reload'),
               ),
@@ -461,19 +461,19 @@ class _AntivirusTab extends StatelessWidget {
           Row(
             children: [
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.search, size: 16),
                 label: const Text('Quick Scan'),
               ),
               const SizedBox(width: 8),
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.security, size: 16),
                 label: const Text('Full Scan'),
               ),
               const SizedBox(width: 8),
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.update, size: 16),
                 label: const Text('Update Signatures'),
               ),

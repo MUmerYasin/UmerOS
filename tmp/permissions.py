@@ -18,8 +18,8 @@ UmerOS /tmp — Permissions, Sticky Bit & Security Audit
 Ensures world-writable directories in /tmp have the Sticky Bit (+t) set
 and verifies that transient files maintain strict least-privilege modes (0600/0700).
 
-Author: UmerOS Project
-License: GPL-3.0 (GNU General Public License Version 3)
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
@@ -29,22 +29,15 @@ import os
 import stat
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
-from .fhs import DEFAULT_TMP_ROOT, PROTECTED_SOCKET_DIRS
+from .fhs import PROTECTED_SOCKET_DIRS, default_tmp_root
 
 # Gate privileged permission changes behind the zero-trust capability
 # bridge. `enforce_permissions` performs real `os.chmod` (1777) on /tmp and
 # socket dirs, so it must require the `fs.perms` capability when a
 # CapabilityManager is wired.
-try:
-    from core.capability_gate import gate, CAP_FS_PERMS
-except Exception:  # pragma: no cover - standalone fallback
-    import sys
-    _proj = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    if _proj not in sys.path:
-        sys.path.insert(0, _proj)
-    from core.capability_gate import gate, CAP_FS_PERMS
+from core.capability_gate import gate, CAP_FS_PERMS
 
 log = logging.getLogger("UmerOS.Tmp.Permissions")
 
@@ -76,11 +69,12 @@ class TmpPermissionManager:
     """
 
     @classmethod
-    def audit_security(cls, tmp_root: Path | str = DEFAULT_TMP_ROOT) -> TmpSecurityAuditResult:
+    def audit_security(cls, tmp_root: Path | str | None = None) -> TmpSecurityAuditResult:
         """
         Runs comprehensive security audit on /tmp and all subfiles.
         """
-        tmp_root = Path(tmp_root).resolve()
+        root = default_tmp_root() if tmp_root is None else Path(tmp_root)
+        tmp_root = root.expanduser().resolve()
         result = TmpSecurityAuditResult(is_secure=True, sticky_bit_set=True)
 
         if not tmp_root.exists():
@@ -139,13 +133,14 @@ class TmpPermissionManager:
         return result
 
     @classmethod
-    def enforce_permissions(cls, tmp_root: Path | str = DEFAULT_TMP_ROOT) -> Dict[str, Any]:
+    def enforce_permissions(cls, tmp_root: Path | str | None = None) -> Dict[str, Any]:
         """
         Enforces 1777 on /tmp root and socket dirs on POSIX systems.
         """
         # Require the permission-change capability before any chmod.
         gate.require(CAP_FS_PERMS)
-        tmp_root = Path(tmp_root).resolve()
+        root = default_tmp_root() if tmp_root is None else Path(tmp_root)
+        tmp_root = root.expanduser().resolve()
         ops = []
 
         if not tmp_root.exists():

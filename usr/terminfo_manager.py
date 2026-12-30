@@ -21,13 +21,27 @@ Manages:
 - Terminal capability entries
 - Compiled terminfo files
 - Terminal type lookup
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
+from __future__ import annotations
+
+from core.usr_root import apply_usr_root, usr_path
+
 
 import os
+import logging
+import shutil
 from enum import Enum, IntEnum
 from dataclasses import dataclass, field
 from typing import Optional, Dict, List, Any, Set
 from pathlib import Path
+
+from core.capability_gate import gate, CAP_FS_ADMIN
+
+
+log = logging.getLogger("UmerOS.Usr.TerminalCategory")
 
 
 class TerminalCategory(Enum):
@@ -90,7 +104,7 @@ class TerminfoEntry:
 class TerminfoManager:
     """Manages /usr/share/terminfo database per FHS 3.0."""
 
-    BASE_DIR = Path("/usr/share/terminfo")
+    BASE_DIR = usr_path("share/terminfo")
 
     # Common terminal names
     COMMON_TERMINALS = {
@@ -112,18 +126,33 @@ class TerminfoManager:
         "console": TerminalCategory.CONSOLE,
     }
 
-    def __init__(self):
+    # Runtime /usr root rebasing map (H300).
+    _USR_REL_PATHS = {
+            "BASE_DIR": "share/terminfo",
+    }
+
+    def __init__(self, usr_root: str | Path | None = None):
+        apply_usr_root(self, self._USR_REL_PATHS, usr_root)
         self._entries: Dict[str, TerminfoEntry] = {}
         self._categories: Dict[str, Set[str]] = {}
         self._refresh()
+
+    def bootstrap(self) -> None:
+        """Explicitly provision this manager's /usr directory skeleton.
+    
+        Requires the ``fs.admin`` capability and is never called by
+        ``__init__`` or ``_refresh`` (H297).
+        """
+        gate.require(CAP_FS_ADMIN)
+        self.BASE_DIR.mkdir(parents=True, exist_ok=True)
 
     def _refresh(self):
         """Refresh terminfo database cache."""
         self._entries.clear()
         self._categories.clear()
-        self.BASE_DIR.mkdir(parents=True, exist_ok=True)
+        # Read-only refresh: never provision /usr dirs on construction (H297).
 
-        for letter_dir in sorted(self.BASE_DIR.iterdir()):
+        for letter_dir in (sorted(self.BASE_DIR.iterdir()) if self.BASE_DIR.is_dir() else []):
             if letter_dir.is_dir() and len(letter_dir.name) == 1:
                 self._scan_letter_directory(letter_dir)
 
@@ -202,6 +231,8 @@ class TerminfoManager:
 
     def add_entry(self, name: str) -> bool:
         """Add a new terminfo entry."""
+        # Privileged FS mutation -> requires fs.admin (H298/H296 family).
+        gate.require(CAP_FS_ADMIN)
         try:
             first_letter = name[0].lower() if name else '_'
             letter_dir = self.BASE_DIR / first_letter
@@ -210,18 +241,22 @@ class TerminfoManager:
             entry_path.touch()
             self._refresh()
             return True
-        except Exception:
+        except (OSError, shutil.Error, ValueError) as exc:
+            log.error("Privileged %s failed: %s", "add_entry", exc)
             return False
 
     def remove_entry(self, name: str) -> bool:
         """Remove a terminfo entry."""
+        # Privileged FS mutation -> requires fs.admin (H298/H296 family).
+        gate.require(CAP_FS_ADMIN)
         try:
             entry = self.get_entry(name)
             if entry and entry.path.exists():
                 entry.path.unlink()
             self._refresh()
             return True
-        except Exception:
+        except (OSError, shutil.Error, ValueError) as exc:
+            log.error("Privileged %s failed: %s", "remove_entry", exc)
             return False
 
     def get_status(self) -> Dict[str, Any]:
@@ -250,3 +285,29 @@ class TerminfoManager:
 
 # Singleton instance
 terminfo_manager = TerminfoManager()
+
+
+__all__ = [
+    "TerminalCategory",
+    "TerminfoEntry",
+    "TerminfoManager",
+    "TerminfoStatus",
+    "log",
+    "terminfo_manager",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

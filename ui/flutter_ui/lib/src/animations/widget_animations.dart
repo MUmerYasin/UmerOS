@@ -12,7 +12,7 @@
 ///  * do not block the build pipeline (synchronous on the first frame)
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'animation_tokens.dart';
 
 /// Fades [child] in from 0→1 opacity the first time it is mounted.

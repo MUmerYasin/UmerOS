@@ -11,18 +11,34 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+# [SIMULATED] Reference corpus - no real kernel syscalls, ioctls, or privileged OS access (H301).
+
 """
 UmerOS Library Manager (/usr/lib)
 =================================
+Status: SIMULATED / EXPERIMENTAL - reference corpus, in-memory model only.
+        No real kernel syscalls, ioctls, or privileged OS access (H301).
 Shared/static library management.
 
 Reference: Filesystem Hierarchy - /usr/lib
   /usr/lib contains program libraries - collections of frequently used
   program routines. Libraries are essential for program execution and
   development.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+# Machine-readable simulation flag (H301); see docs/reference_corpus.md.
+SIMULATED = True
+SIMULATION_NOTE = (
+    "Reference-corpus model; no real kernel syscalls, ioctls, or "
+    "privileged OS access (H301)."
+)
+
+from core.usr_root import usr_str
 
 import os
 import struct
@@ -35,14 +51,14 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 # ─── Constants ───────────────────────────────────────────────────────────────
 
 LIB_PATHS = [
-    "/usr/lib",
-    "/usr/lib64",
-    "/usr/lib/x86_64-gnu",
-    "/usr/lib/i386-gnu",
-    "/usr/lib/aarch64-gnu",
-    "/usr/lib/arm-gnueabihf",
-    "/usr/local/lib",
-    "/usr/local/lib64",
+    usr_str("lib"),
+    usr_str("lib64"),
+    usr_str("lib/x86_64-gnu"),
+    usr_str("lib/i386-gnu"),
+    usr_str("lib/aarch64-gnu"),
+    usr_str("lib/arm-gnueabihf"),
+    usr_str("local/lib"),
+    usr_str("local/lib64"),
 ]
 
 LD_CONFIG_PATH = "/etc/ld.so.conf"
@@ -58,8 +74,8 @@ LIB_EXTENSIONS = {
     ".pic.o": "PIC Object File",
 }
 
-PKG_CONFIG_DIR = "/usr/lib/pkgconfig"
-PKG_CONFIG_PATH = "/usr/share/pkgconfig"
+PKG_CONFIG_DIR = usr_str("lib/pkgconfig")
+PKG_CONFIG_PATH = usr_str("share/pkgconfig")
 
 
 # ─── Enums ───────────────────────────────────────────────────────────────────
@@ -644,3 +660,44 @@ def get_global_lib_manager() -> LibraryManager:
         _global_lib_manager = LibraryManager()
         _global_lib_manager.initialize()
     return _global_lib_manager
+
+
+__all__ = [
+    "LD_CACHE_PATH",
+    "LD_CONFIG_PATH",
+    "LD_LIBRARY_ENV",
+    "LIB_EXTENSIONS",
+    "LIB_PATHS",
+    "LdConfigEntry",
+    "LibraryArch",
+    "LibraryDependency",
+    "LibraryIndex",
+    "LibraryManager",
+    "LibraryMetadata",
+    "LibraryStatus",
+    "LibrarySymbol",
+    "LibraryType",
+    "PKG_CONFIG_DIR",
+    "PKG_CONFIG_PATH",
+    "PkgConfigEntry",
+    "SIMULATED",
+    "SIMULATION_NOTE",
+    "SymbolBinding",
+    "get_global_lib_manager",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

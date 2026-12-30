@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev — Miscellaneous character devices.
+UmerOS /dev — Miscellaneous character devices.  [TODAY]
 
  /dev structure covered:
   /dev/uhid         — User-space HID (major 10:239)

@@ -27,9 +27,14 @@ XFree86/X11 system fonts used by the X Font Server (xfs).
   - OpenType (.otf) - OpenType fonts
   - Bitmap (.bdf/.pcf) - Bitmap font formats
   - CID - CID-keyed fonts for CJK
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+from core.usr_root import usr_str
 
 from dataclasses import dataclass, field
 from enum import IntEnum
@@ -38,7 +43,7 @@ from typing import Any, Dict, List, Optional
 
 # ─── Constants ───────────────────────────────────────────────────────────────
 
-X11_FONTS_PATH = "/usr/X11R6/lib/X11/fonts"
+X11_FONTS_PATH = usr_str("X11R6/lib/X11/fonts")
 
 FONT_CATEGORIES = {
     "TYPE1": "PostScript Type 1 fonts (.pfa/.pfb)",
@@ -206,3 +211,35 @@ def refresh() -> X11FontsManager:
     global _global_x11_fonts_manager
     _global_x11_fonts_manager = X11FontsManager()
     return _global_x11_fonts_manager
+
+
+__all__ = [
+    "DEFAULT_FONTS",
+    "FONT_CATEGORIES",
+    "FONT_ENCODINGS",
+    "FontDir",
+    "FontStatus",
+    "FontType",
+    "X11FontsManager",
+    "X11_FONTS_PATH",
+    "XFont",
+    "get_global_x11_fonts_manager",
+    "initialize",
+    "refresh",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

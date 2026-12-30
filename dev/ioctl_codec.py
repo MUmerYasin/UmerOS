@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev ioctl codec — exact include/uapi/asm-generic/ioctl.h layout.
+UmerOS /dev ioctl codec — exact include/uapi/asm-generic/ioctl.h layout.  [TODAY]
 
 32-bit command word:
     dir  (2 bits)  << 30   00 none | 01 userland-writes | 10 userland-reads

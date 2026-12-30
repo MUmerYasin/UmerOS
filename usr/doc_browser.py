@@ -21,9 +21,14 @@ Package documentation browsing and management.
   These directories often contain useful information not found in
   man pages, including templates, configuration examples, and
   detailed guides.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+from core.usr_root import usr_str
 
 import os
 from dataclasses import dataclass, field
@@ -35,9 +40,9 @@ from typing import Any, Dict, List, Optional, Set
 # ─── Constants ───────────────────────────────────────────────────────────────
 
 DOC_PATHS = [
-    "/usr/share/doc",
-    "/usr/local/share/doc",
-    "/usr/doc",
+    usr_str("share/doc"),
+    usr_str("local/share/doc"),
+    usr_str("doc"),
 ]
 
 DOC_INDEX_FILES = [
@@ -548,3 +553,35 @@ def get_global_doc_browser() -> DocBrowser:
         _global_doc_browser = DocBrowser()
         _global_doc_browser.initialize()
     return _global_doc_browser
+
+
+__all__ = [
+    "DOC_INDEX_FILES",
+    "DOC_PATHS",
+    "DOC_SECTIONS",
+    "DocBrowser",
+    "DocCategory",
+    "DocFile",
+    "DocFormat",
+    "DocIndex",
+    "DocPackage",
+    "DocSearchResult",
+    "DocStatus",
+    "get_global_doc_browser",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

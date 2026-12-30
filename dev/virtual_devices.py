@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev — Virtualization and networking character devices.
+UmerOS /dev — Virtualization and networking character devices.  [TODAY]
 
   /dev structure:
   /dev/kvm            — KVM virtualization (major 10:232)

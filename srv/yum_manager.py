@@ -36,8 +36,8 @@ Based on RHEL Yum documentation:
     https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/7/
     html/system_administrators_guide/ch-yum
 
-Author: UmerOS Project
-License: GPL-3.0 (GNU General Public License Version 3)
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations

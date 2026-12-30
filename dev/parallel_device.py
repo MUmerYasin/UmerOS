@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev — Parallel port devices.
+UmerOS /dev — Parallel port devices.  [TODAY]
 
 Parallel port device files:
   /dev/lp0-2      — Parallel printer devices

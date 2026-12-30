@@ -28,6 +28,9 @@ the system and locally installed software:
 This module provides parsing, indexing, and dependency tracking
 for header files including include guards, macro definitions,
 type declarations, and function prototypes.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
@@ -697,3 +700,37 @@ def get_global_header_files() -> HeaderFilesManager:
     if _global_header_files is None:
         _global_header_files = HeaderFilesManager()
     return _global_header_files
+
+
+__all__ = [
+    "FunctionPrototype",
+    "HEADER_EXTENSIONS",
+    "HeaderCategory",
+    "HeaderFile",
+    "HeaderFileParser",
+    "HeaderFilesManager",
+    "HeaderInclude",
+    "HeaderType",
+    "INCLUDE_PATHS",
+    "IncludeGuard",
+    "MacroDefinition",
+    "StructDefinition",
+    "TypeDefinition",
+    "get_global_header_files",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

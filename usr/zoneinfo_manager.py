@@ -19,9 +19,14 @@ Timezone data and definitions.
 Reference: Filesystem Hierarchy - /usr/share/zoneinfo
   /usr/share/zoneinfo contains timezone data compiled from the
   IANA tz database. It includes timezone rules for all regions.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+from core.usr_root import usr_str
 
 import os
 from dataclasses import dataclass, field
@@ -33,7 +38,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 # ─── Constants ───────────────────────────────────────────────────────────────
 
-ZONEINFO_PATH = "/usr/share/zoneinfo"
+ZONEINFO_PATH = usr_str("share/zoneinfo")
 
 CONTINENTS = [
     "Africa", "America", "Antarctica", "Arctic", "Asia",
@@ -317,3 +322,37 @@ def refresh() -> ZoneinfoManager:
     global _global_zoneinfo_manager
     _global_zoneinfo_manager = ZoneinfoManager()
     return _global_zoneinfo_manager
+
+
+__all__ = [
+    "COMMON_TIMEZONES",
+    "CONTINENTS",
+    "DSTRule",
+    "LeapSecond",
+    "TIMEZONE_CATEGORIES",
+    "TimezoneEntry",
+    "ZONEINFO_PATH",
+    "ZoneAbbreviation",
+    "ZoneCategory",
+    "ZoneStatus",
+    "ZoneinfoManager",
+    "get_global_zoneinfo_manager",
+    "initialize",
+    "refresh",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

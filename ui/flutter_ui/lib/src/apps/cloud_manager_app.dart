@@ -3,8 +3,10 @@
 /// Desktop control panel for the UmerOS cloud subsystem.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
+
+import '../widgets/accessible_widgets.dart';
 
 class CloudManagerApp extends StatefulWidget {
   const CloudManagerApp({super.key});
@@ -33,12 +35,14 @@ class _CloudManagerAppState extends State<CloudManagerApp> {
               _Tab('Compute', 0, Icons.cloud),
               _Tab('Server', 1, Icons.dns),
               _Tab('Status', 2, Icons.info),
-            ].map((t) => _TabButton(
-              label: t.label,
-              icon: t.icon,
-              isSelected: _tab == t.index,
-              onTap: () => setState(() => _tab = t.index),
-            )).toList(),
+            ]
+                .map((t) => AccessibleTabButton(
+                      label: t.label,
+                      icon: t.icon,
+                      isSelected: _tab == t.index,
+                      onTap: () => setState(() => _tab = t.index),
+                    ))
+                .toList(),
           ),
         ),
         Expanded(child: _buildTabContent()),
@@ -65,53 +69,6 @@ class _Tab {
   final int index;
   final IconData icon;
   const _Tab(this.label, this.index, this.icon);
-}
-
-class _TabButton extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final bool isSelected;
-  final VoidCallback onTap;
-  const _TabButton({
-    required this.label,
-    required this.icon,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              width: 2,
-              color: isSelected ? scheme.primary : Colors.transparent,
-            ),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 16, color: isSelected ? scheme.primary : scheme.onSurfaceVariant),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: GoogleFonts.inter(
-                fontSize: 12,
-                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                color: isSelected ? scheme.primary : scheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 // ── Tab: Compute ─────────────────────────────────────────────────

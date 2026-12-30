@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev/log — Syslog device.
+UmerOS /dev/log — Syslog device.  [TODAY]
 
 /dev/log:
   /dev/log — Unix domain socket for syslog.

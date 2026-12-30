@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Umer OS Initrd VFS operations
+Umer OS Initrd VFS operations  [TODAY]
 =============================
 A tiny in-memory virtual filesystem used by the rest of the ``initrd``
 package.  It is *not* meant to replace the real ``fs.vfs`` in UmerOS;

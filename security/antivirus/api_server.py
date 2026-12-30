@@ -11,10 +11,14 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""REST API server for the antivirus engine (port 9095)."""
+"""REST API server for the antivirus engine (port 9095).
 
-import asyncio
-import json
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
+"""
+
+from __future__ import annotations
+
 import os
 from aiohttp import web
 

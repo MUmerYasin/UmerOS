@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev/dri — Direct Rendering Interface (GPU).
+UmerOS /dev/dri — Direct Rendering Interface (GPU).  [TODAY]
 
 FHS 3.0 /dev/dri:
   /dev/dri/cardN    — DRM card device

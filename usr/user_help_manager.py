@@ -20,8 +20,13 @@ Manages user help documentation:
 - Tool-specific help files
 - Accessibility help
 - Troubleshooting guides
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 from __future__ import annotations
+from core.usr_root import usr_path, usr_str
+
 from enum import IntEnum
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -126,8 +131,12 @@ class HelpSection:
 class UserHelpManager:
     """Manages /usr/share/user-help"""
 
-    def __init__(self, base_path: str = "/usr/share/user-help"):
-        self._base_path = Path(base_path)
+    def __init__(self, base_path: str | Path | None = None,
+                 usr_root: str | Path | None = None):
+        self._base_path = (
+            Path(base_path) if base_path is not None
+            else usr_path("share/user-help", root=usr_root)
+        )
         self._sections: Dict[str, HelpSection] = {}
         self._entries: Dict[str, HelpEntry] = {}
         self._initialized = False
@@ -257,11 +266,44 @@ def get_global_user_help_manager() -> UserHelpManager:
     return _manager
 
 
-def initialize(base_path: str = "/usr/share/user-help") -> bool:
+def initialize(base_path: str | Path | None = None) -> bool:
     mgr = get_global_user_help_manager()
-    mgr._base_path = Path(base_path)
+    mgr._base_path = (
+        Path(base_path) if base_path is not None
+        else usr_path("share/user-help")
+    )
     return mgr.initialize()
 
 
 def refresh() -> bool:
     return get_global_user_help_manager().refresh()
+
+
+__all__ = [
+    "HELP_CATEGORY_DIRS",
+    "HELP_FORMAT_EXT",
+    "HelpCategory",
+    "HelpEntry",
+    "HelpFormat",
+    "HelpSection",
+    "UserHelpManager",
+    "get_global_user_help_manager",
+    "initialize",
+    "refresh",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

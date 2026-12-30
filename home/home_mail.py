@@ -12,15 +12,23 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS Home Mail Manager
+UmerOS Home Mail Manager  [TODAY]
 Manages user mailboxes: ~/Maildir/, /var/spool/mail/.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
+from __future__ import annotations
+
+import logging
 from pathlib import Path
 from typing import Dict, List, Optional
 from dataclasses import dataclass, field
 from datetime import datetime
 import json
+
+log = logging.getLogger(__name__)
 
 # [FIX H84] Fail-closed path-traversal containment (CWE-22): every caller-supplied
 # name (username / message id / subdir / filename) is validated as a single safe

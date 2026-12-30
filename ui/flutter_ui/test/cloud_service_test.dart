@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_ui/src/apps/cloud_app.dart';
 import 'package:flutter_ui/src/services/cloud_service.dart';
@@ -126,4 +126,37 @@ void main() {
     expect(find.text('core-1'), findsOneWidget);
     expect(find.text('Cloud control service unavailable'), findsNothing);
   });
+
+  testWidgets(
+    'cloud screen changes navigation without overflow on compact and wide layouts',
+    (tester) async {
+      final client = MockClient((request) async {
+        return switch (request.url.path) {
+          '/api/cloud/v1/snapshot' => http.Response(jsonEncode(_snapshot), 200),
+          '/api/cloud/v1/catalog' => http.Response(jsonEncode(_catalog), 200),
+          _ => http.Response(jsonEncode({'detail': 'not found'}), 404),
+        };
+      });
+      final service = CloudService(
+        client: client,
+        baseUri: Uri.parse('http://127.0.0.1:8422/'),
+      );
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.binding.setSurfaceSize(const Size(400, 800));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: CloudApp(service: service)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.binding.setSurfaceSize(const Size(1200, 800));
+      await tester.pumpAndSettle();
+      expect(find.byType(NavigationRail), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

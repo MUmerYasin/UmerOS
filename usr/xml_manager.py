@@ -21,9 +21,18 @@ Manages:
 - DTD directories (docbook, xhtml, mathml)
 - XML schema files
 - XSLT stylesheet collections
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
+from __future__ import annotations
+
+from core.usr_root import apply_usr_root, usr_path
+
 
 import os
+import logging
+import shutil
 from enum import Enum, IntEnum
 from dataclasses import dataclass, field
 from typing import Optional, Dict, List, Any
@@ -42,6 +51,9 @@ except Exception:  # pragma: no cover - standalone fallback
     if _proj not in sys.path:
         sys.path.insert(0, _proj)
     from core.capability_gate import gate, CAP_FS_ADMIN
+
+
+log = logging.getLogger("UmerOS.Usr.XMLCategory")
 
 
 class XMLCategory(Enum):
@@ -92,7 +104,7 @@ class XMLEntry:
 class XMLManager:
     """Manages /usr/share/xml data per FHS 3.0."""
 
-    BASE_DIR = Path("/usr/share/xml")
+    BASE_DIR = usr_path("share/xml")
 
     # FHS 3.0 required subdirectories
     REQUIRED_DIRS = ["docbook", "xhtml", "mathml"]
@@ -108,18 +120,34 @@ class XMLManager:
         "xslt": XMLCategory.XSLT,
     }
 
-    def __init__(self):
+    # Runtime /usr root rebasing map (H300).
+    _USR_REL_PATHS = {
+            "BASE_DIR": "share/xml",
+    }
+
+    def __init__(self, usr_root: str | Path | None = None):
+        apply_usr_root(self, self._USR_REL_PATHS, usr_root)
         self._entries: Dict[str, XMLEntry] = {}
         self._categories: Dict[str, List[str]] = {}
         self._refresh()
+
+    def bootstrap(self) -> None:
+        """Explicitly provision this manager's /usr directory skeleton.
+    
+        Requires the ``fs.admin`` capability and is never called by
+        ``__init__`` or ``_refresh`` (H297).
+        """
+        gate.require(CAP_FS_ADMIN)
+        self.BASE_DIR.mkdir(parents=True, exist_ok=True)
 
     def _refresh(self):
         """Refresh XML data cache."""
         self._entries.clear()
         self._categories.clear()
-        self.BASE_DIR.mkdir(parents=True, exist_ok=True)
+        # Read-only refresh: never provision /usr dirs on construction (H297).
 
-        self._scan_directory(self.BASE_DIR)
+        if self.BASE_DIR.is_dir():
+            self._scan_directory(self.BASE_DIR)
 
     def _scan_directory(self, directory: Path, depth: int = 0):
         """Recursively scan for XML files."""
@@ -227,7 +255,8 @@ class XMLManager:
             dir_path.mkdir(parents=True, exist_ok=True)
             self._refresh()
             return True
-        except Exception:
+        except (OSError, shutil.Error, ValueError) as exc:
+            log.error("Privileged %s failed: %s", "add_directory", exc)
             return False
 
     def add_file(self, name: str, content: str = "") -> bool:
@@ -241,7 +270,8 @@ class XMLManager:
                 f.write(content)
             self._refresh()
             return True
-        except Exception:
+        except (OSError, shutil.Error, ValueError) as exc:
+            log.error("Privileged %s failed: %s", "add_file", exc)
             return False
 
     def remove_entry(self, name: str) -> bool:
@@ -252,13 +282,13 @@ class XMLManager:
             entry = self.get_entry(name)
             if entry and entry.path.exists():
                 if entry.is_directory:
-                    import shutil
                     shutil.rmtree(entry.path)
                 else:
                     entry.path.unlink()
             self._refresh()
             return True
-        except Exception:
+        except (OSError, shutil.Error, ValueError) as exc:
+            log.error("Privileged %s failed: %s", "remove_entry", exc)
             return False
 
     def get_status(self) -> Dict[str, Any]:
@@ -285,3 +315,29 @@ class XMLManager:
 
 # Singleton instance
 xml_manager = XMLManager()
+
+
+__all__ = [
+    "XMLCategory",
+    "XMLEntry",
+    "XMLManager",
+    "XMLStatus",
+    "log",
+    "xml_manager",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

@@ -12,9 +12,24 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS Home Backup Manager
+UmerOS Home Backup Manager  [TODAY]
 Backup and restore user home directories.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
+
+from __future__ import annotations
+
+try:
+    from ._scan import count_regular_files, directory_size, iter_regular_files
+except ImportError:  # pragma: no cover - standalone / file-path loading
+    import os as _os
+    import sys as _sys
+    _here = _os.path.dirname(_os.path.abspath(__file__))
+    if _here not in _sys.path:
+        _sys.path.insert(0, _here)
+    from _scan import count_regular_files, directory_size, iter_regular_files
 
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -115,7 +130,7 @@ class HomeBackupManager:
 
         size = backup_file.stat().st_size
         checksum = self._checksum(str(backup_file))
-        file_count = sum(1 for _ in user_home.rglob('*') if _.is_file())
+        file_count = count_regular_files(user_home)
 
         record = BackupRecord(
             username=username,

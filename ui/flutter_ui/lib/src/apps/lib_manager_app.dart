@@ -4,7 +4,7 @@
 /// Manages shared libraries, kernel modules, dynamic linker, SSL, etc.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../widgets/auto_adjust_box.dart';
@@ -268,7 +268,7 @@ class _LinkerTab extends StatelessWidget {
           _InfoRow(label: 'Multiarch', value: 'x86_64-linux-gnu'),
           const SizedBox(height: 16),
           FilledButton.tonalIcon(
-            onPressed: () {},
+            onPressed: null,
             icon: const Icon(Icons.refresh),
             label: const Text('Run ldconfig'),
           ),

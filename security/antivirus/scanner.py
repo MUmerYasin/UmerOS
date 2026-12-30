@@ -11,18 +11,24 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""File and directory scanning engine."""
+"""File and directory scanning engine.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
+"""
+
+from __future__ import annotations
 
 import asyncio
 import hashlib
 import os
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
-from typing import Callable, Dict, List, Optional
+from typing import Callable, List, Optional
 
 from .heuristics import HeuristicAnalyzer, HeuristicVerdict
-from .signatures import Signature, SignatureDatabase, ThreatLevel
+from .signatures import SignatureDatabase, ThreatLevel
 
 
 class ScanResult(Enum):
@@ -182,7 +188,7 @@ class FileScanner:
         for fp in files:
             if self._cancel:
                 break
-            report = await asyncio.get_event_loop().run_in_executor(
+            report = await asyncio.get_running_loop().run_in_executor(
                 None, self.scan_file, fp
             )
             reports.append(report)

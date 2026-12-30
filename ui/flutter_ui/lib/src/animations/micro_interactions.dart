@@ -20,7 +20,7 @@
 ///    that you can use for any tappable card.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'animation_tokens.dart';
 
 /// A widget that scales up slightly when the pointer hovers over it.

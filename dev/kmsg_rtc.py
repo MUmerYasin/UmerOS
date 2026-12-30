@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev kmsg + rtc — structured kernel log and wake timers.
+UmerOS /dev kmsg + rtc — structured kernel log and wake timers.  [TODAY]
 
 KmsgRing      /dev/kmsg (char 1:11) per Documentation/ABI/testing/dev-kmsg:
               records "prio,seq,usec,flags;message\n" plus " KEY=value"

@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev/stdin, /dev/stdout, /dev/stderr, /dev/fd — File descriptor devices.
+UmerOS /dev/stdin, /dev/stdout, /dev/stderr, /dev/fd — File descriptor devices.  [TODAY]
 
 FHS 3.0 /dev/fd:
   /dev/fd/N   — File descriptor N (symlink to /proc/self/fd/N)

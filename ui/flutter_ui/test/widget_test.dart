@@ -1,9 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_ui/main.dart';
 import 'package:flutter_ui/src/core/app_state.dart';
 import 'package:flutter_ui/src/core/desktop_shell.dart';
 import 'package:flutter_ui/src/core/theme_provider.dart';
+import 'package:flutter_ui/src/services/live_task_controller.dart';
 import 'package:flutter_ui/src/services/prefs_service.dart';
 import 'package:flutter_ui/src/widgets/dock.dart';
 import 'package:flutter_ui/src/widgets/data_source_badge.dart';
@@ -105,6 +106,7 @@ void main() {
               providers: [
                 ChangeNotifierProvider<AppState>.value(value: appState),
                 ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
+                ChangeNotifierProvider(create: (_) => LiveTaskController()),
               ],
               child: const DesktopShell(),
             ),

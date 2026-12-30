@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev/char — Character device symlinks.
+UmerOS /dev/char — Character device symlinks.  [TODAY]
 
 FHS 3.0 /dev/char:
   /dev/char/ — Directory of symlinks to character devices, named by

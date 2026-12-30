@@ -11,16 +11,30 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+# [SIMULATED] Reference corpus - no real kernel syscalls, ioctls, or privileged OS access (H301).
+
 """
 USeccomp Module
 ================
+Status: SIMULATED / EXPERIMENTAL - reference corpus, in-memory model only.
+        No real kernel syscalls, ioctls, or privileged OS access (H301).
 Kernel seccomp-BPF security filtering.
 Implements syscall filtering with BPF programs.
 
 Reference: docs.kernel.org/userspace-api/seccomp_filter.html
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+# Machine-readable simulation flag (H301); see docs/reference_corpus.md.
+SIMULATED = True
+SIMULATION_NOTE = (
+    "Reference-corpus model; no real kernel syscalls, ioctls, or "
+    "privileged OS access (H301)."
+)
 
 from dataclasses import dataclass, field
 from enum import IntEnum, auto
@@ -345,3 +359,44 @@ def seccomp_evaluate(pid: int, nr: int, arch: int = 0, args: Optional[List[int]]
         args = [0, 0, 0, 0, 0, 0]
     data = SeccompData(nr=nr, arch=arch, args=args)
     return get_seccomp_manager().evaluate(pid, data)
+
+
+__all__ = [
+    "BPFAluOp",
+    "BPFInstruction",
+    "BPFInterpreter",
+    "BPFJmpOp",
+    "BPFReg",
+    "EFAULT",
+    "EINVAL",
+    "EPERM",
+    "ERROR",
+    "SIMULATED",
+    "SIMULATION_NOTE",
+    "SUCCESS",
+    "SeccompData",
+    "SeccompFilter",
+    "SeccompFilterFlag",
+    "SeccompManager",
+    "SeccompMode",
+    "SeccompRet",
+    "get_seccomp_manager",
+    "seccomp_evaluate",
+    "seccomp_install_filter",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

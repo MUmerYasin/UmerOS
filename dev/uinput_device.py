@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev — User input device.
+UmerOS /dev — User input device.  [TODAY]
 
  uinput device file:
   /dev/uinput — Virtual input device injection

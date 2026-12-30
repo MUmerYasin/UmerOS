@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Umer OS Initrd Hooks
+Umer OS Initrd Hooks  [TODAY]
 ====================
 A small, dependency-free hook system that mirrors the "hooks" pattern
 of ``initramfs-tools`` (Debian/Ubuntu) and ``dracut`` (Fedora/RHEL).

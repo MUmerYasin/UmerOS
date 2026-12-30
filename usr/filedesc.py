@@ -11,14 +11,28 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+# [SIMULATED] Reference corpus - no real kernel syscalls, ioctls, or privileged OS access (H301).
+
 """
 UmerOS filedesc Module
 ======================
+Status: SIMULATED / EXPERIMENTAL - reference corpus, in-memory model only.
+        No real kernel syscalls, ioctls, or privileged OS access (H301).
 kernel file descriptor APIs: pidfd, eventfd, signalfd, timerfd.
 
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+# Machine-readable simulation flag (H301); see docs/reference_corpus.md.
+SIMULATED = True
+SIMULATION_NOTE = (
+    "Reference-corpus model; no real kernel syscalls, ioctls, or "
+    "privileged OS access (H301)."
+)
 
 from dataclasses import dataclass, field
 from enum import IntEnum, auto
@@ -520,3 +534,62 @@ def get_global_filedesc() -> FileDesc:
     if _global_filedesc is None:
         _global_filedesc = FileDesc()
     return _global_filedesc
+
+
+__all__ = [
+    "EAGAIN",
+    "EBADF",
+    "EBUSY",
+    "EFD_CLOEXEC",
+    "EFD_NONBLOCK",
+    "EFD_SEMAPHORE",
+    "EINVAL",
+    "ENOENT",
+    "ERROR",
+    "EventfdFlags",
+    "EventfdState",
+    "FileDesc",
+    "PIDFD_NONBLOCK",
+    "PidfdFlags",
+    "PidfdInfo",
+    "PidfdState",
+    "SFD_CLOEXEC",
+    "SFD_NONBLOCK",
+    "SFD_SIGNAL_MASK",
+    "SIGRTMAX",
+    "SIGRTMIN",
+    "SIG_BLOCK",
+    "SIG_SETMASK",
+    "SIG_UNBLOCK",
+    "SIMULATED",
+    "SIMULATION_NOTE",
+    "SUCCESS",
+    "SignalInfo",
+    "SignalfdFlags",
+    "SignalfdState",
+    "TFD_CLOEXEC",
+    "TFD_NONBLOCK",
+    "TFD_SHARED_FCNTL_FLAGS",
+    "TFD_TIMER_ABSTIME",
+    "TFD_TIMER_CANCEL_ON_SET",
+    "TimerSpec",
+    "TimerfdFlags",
+    "TimerfdState",
+    "get_global_filedesc",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

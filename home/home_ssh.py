@@ -14,7 +14,12 @@
 """
 UmerOS ~/.ssh/ Key Manager [EXPERIMENTAL]
 Manages SSH keys: id_rsa, id_rsa.pub, authorized_keys, known_hosts, config.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
+
+from __future__ import annotations
 
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -323,8 +328,8 @@ class HomeSSHManager:
         ssh_dir.mkdir(parents=True, exist_ok=True)
         try:
             ssh_dir.chmod(0o700)
-        except (OSError, PermissionError):
-            pass
+        except (OSError, PermissionError) as exc:
+            log.warning("[home] cannot set permissions on %s: %s", ssh_dir, exc)
         self.keys[username] = {}
         self.known_hosts[username] = []
         return True
@@ -362,14 +367,14 @@ class HomeSSHManager:
         priv_file.write_text(priv_pem, encoding='utf-8')
         try:
             priv_file.chmod(0o600)
-        except (OSError, PermissionError):
-            pass
+        except (OSError, PermissionError) as exc:
+            log.warning("[home] cannot set permissions on %s: %s", priv_file, exc)
         pub_file = ssh_dir / f"id_{key_type}.pub"
         pub_file.write_text(pub_line + "\n", encoding='utf-8')
         try:
             pub_file.chmod(0o644)
-        except (OSError, PermissionError):
-            pass
+        except (OSError, PermissionError) as exc:
+            log.warning("[home] cannot set permissions on %s: %s", pub_file, exc)
         if username not in self.keys:
             self.keys[username] = {}
         self.keys[username][key_type] = key
@@ -405,8 +410,8 @@ class HomeSSHManager:
             f.write(validated + "\n")
         try:
             auth_file.chmod(0o644)
-        except (OSError, PermissionError):
-            pass
+        except (OSError, PermissionError) as exc:
+            log.warning("[home] cannot set permissions on %s: %s", auth_file, exc)
         return True
 
     def remove_authorized_key(self, username: str, public_key: str) -> bool:
@@ -466,8 +471,8 @@ class HomeSSHManager:
         config_file.write_text(config, encoding='utf-8')
         try:
             config_file.chmod(0o600)
-        except (OSError, PermissionError):
-            pass
+        except (OSError, PermissionError) as exc:
+            log.warning("[home] cannot set permissions on %s: %s", config_file, exc)
         return True
 
     def get_config(self, username: str) -> str:

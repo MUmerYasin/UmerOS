@@ -19,9 +19,14 @@ Kernel and package source code management.
 Reference: Filesystem Hierarchy - /usr/src
   /usr/src holds source code for the kernel, package build
   trees (RPM, DEB), and development headers.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+from core.usr_root import usr_str
 
 import os
 from dataclasses import dataclass, field
@@ -33,12 +38,12 @@ from typing import Any, Dict, List, Optional, Set
 # ─── Constants ───────────────────────────────────────────────────────────────
 
 SRC_PATHS = [
-    "/usr/src",
-    "/usr/src/",
-    "/usr/src/headers",
-    "/usr/src/modules",
-    "/usr/src/RPM",
-    "/usr/src/deb",
+    usr_str("src"),
+    usr_str("src/"),
+    usr_str("src/headers"),
+    usr_str("src/modules"),
+    usr_str("src/RPM"),
+    usr_str("src/deb"),
 ]
 
 KERNEL_FILES = [
@@ -579,3 +584,38 @@ def get_global_source_manager() -> SourceManager:
         _global_source_manager = SourceManager()
         _global_source_manager.initialize()
     return _global_source_manager
+
+
+__all__ = [
+    "BuildSystem",
+    "BuildTree",
+    "DEB_SUBDIRS",
+    "KERNEL_FILES",
+    "KernelConfig",
+    "KernelSource",
+    "KernelVersion",
+    "PackageFormat",
+    "PackageSource",
+    "RPM_SUBDIRS",
+    "SRC_PATHS",
+    "SourceManager",
+    "SourceTree",
+    "SourceType",
+    "get_global_source_manager",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

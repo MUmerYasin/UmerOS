@@ -28,6 +28,9 @@ The man page system organizes documentation into 8 sections:
 
 This module provides parsing, searching, and rendering of man pages
 in groff/troff format, section management, and cross-reference resolution.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
@@ -755,3 +758,39 @@ def get_global_man() -> ManPageManager:
     if _global_man is None:
         _global_man = ManPageManager()
     return _global_man
+
+
+__all__ = [
+    "CatPage",
+    "MAN_EXTENSIONS",
+    "MAN_PATHS",
+    "MAN_SECTIONS",
+    "ManEntry",
+    "ManHeader",
+    "ManPage",
+    "ManPageFormat",
+    "ManPageManager",
+    "ManPageParser",
+    "ManPageStatus",
+    "ManSearchResult",
+    "ManSection",
+    "ManSectionNode",
+    "NROFF_COMMANDS",
+    "get_global_man",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

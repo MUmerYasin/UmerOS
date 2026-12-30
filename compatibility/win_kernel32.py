@@ -63,6 +63,99 @@ from .winerror import (  # noqa: F401
 # Pseudo-handles (opaque integers; the real Win32 values are ~64-bit)
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# Guest memory helpers
+#
+# A stub that runs inside a guest needs to reach the guest's own memory:
+# to read a string buffer, to fill an output array, or to hand out a
+# heap allocation.  These helpers bridge the gap.
+# ---------------------------------------------------------------------------
+
+def _guest_emulator():
+    """Return the emulator whose guest code is calling us, if any."""
+    from .x86_runner import current_emulator
+    return current_emulator()
+
+
+def _guest_memory():
+    """Return the guest's memory object, or ``None`` outside a guest."""
+    emu = _guest_emulator()
+    return emu.mem if emu is not None else None
+
+
+def _guest_read(addr, length: int) -> bytes:
+    """Read ``length`` bytes from the guest address ``addr``."""
+    mem = _guest_memory()
+    if mem is None or not isinstance(addr, int) or addr < 0:
+        return b""
+    if length < 0:
+        length = 0
+    try:
+        return mem.read(addr, length)
+    except Exception:                    # pragma: no cover - defensive
+        return b""
+
+
+def _guest_write(addr, data: bytes) -> int:
+    """Write ``data`` to the guest address ``addr``.
+
+    Returns the number of bytes written, or ``0`` when there is no
+    guest to write to.
+    """
+    mem = _guest_memory()
+    if mem is None or not isinstance(addr, int) or addr < 0:
+        return 0
+    try:
+        mem.write(addr, data)
+    except Exception:                    # pragma: no cover - defensive
+        return 0
+    return len(data)
+
+
+def _guest_alloc(size: int) -> int:
+    """Allocate ``size`` bytes of guest memory and return the address."""
+    emu = _guest_emulator()
+    if emu is None:
+        return 0
+    return emu.heap_alloc(size)
+
+
+def _guest_string(text: str, wide: bool = False) -> int:
+    """Copy ``text`` into guest memory and return its address."""
+    blob = text.encode("utf-16-le") if wide else text.encode("utf-8")
+    if wide:
+        blob += b"\x00\x00"
+    addr = _guest_alloc(len(blob))
+    if not addr:
+        return 0
+    _guest_write(addr, blob)
+    return addr
+
+
+def _guest_wide(src, count: int) -> str:
+    """Read a UTF-16 string from the guest.
+
+    ``src`` is either a guest address or an already-decoded ``str``.
+    ``count`` is the number of UTF-16 code units; a negative value means
+    "up to the terminating NUL".
+    """
+    if isinstance(src, str):
+        return src if count < 0 else src[:count]
+    if not isinstance(src, int) or src <= 0:
+        return ""
+    if count < 0:
+        raw = _guest_read(src, 0x4000)
+        if len(raw) & 1:
+            raw += b"\x00"
+        text = raw.decode("utf-16-le", errors="replace")
+        nul = text.find("\x00")
+        return text if nul < 0 else text[:nul]
+    raw = _guest_read(src, count * 2)
+    if len(raw) & 1:
+        raw += b"\x00"
+    return raw.decode("utf-16-le", errors="replace")
+
+
 @dataclass
 class PseudoHandle:
     """A fake handle.  Real Win32 handles are 64-bit pointers to
@@ -185,12 +278,25 @@ def GetProcessHeap() -> int:
 
 
 def HeapAlloc(heap: int, flags: int, size: int) -> int:
+    """Win32 ``HeapAlloc`` -- allocate from the guest heap.
+
+    Inside a running guest the allocation has to be a real guest
+    address, otherwise the caller would write into memory that the
+    emulator knows nothing about.
+    """
+    addr = _guest_alloc(size)
+    if addr:
+        return addr
     return _store_handle(
         _new_handle("mem", f"<{size} bytes>", data=bytearray(size)),
     )
 
 
 def HeapFree(heap: int, flags: int, mem: int) -> bool:
+    """Win32 ``HeapFree`` -- release a guest heap block."""
+    emu = _guest_emulator()
+    if emu is not None and emu.heap_block_size(mem):
+        return emu.heap_free(mem)
     return _close_handle(mem)
 
 
@@ -498,10 +604,21 @@ def TerminateProcess(handle: int, code: int) -> bool:
     raise EmulatorHalt(code)
 
 
+#: ``IsProcessorFeaturePresent`` feature bits the pure-Python emulator
+#: genuinely implements.  Claiming a SIMD feature would push the CRT
+#: into vector code paths whose results this emulator cannot produce,
+#: so the honest answer for SSE/AVX is "not present" -- the CRT then
+#: stays on the integer (``rep movs`` / ``rep stos``) paths we do model.
+_PF_SUPPORTED = frozenset({
+    5,     # PF_RDTSC_INSTRUCTION_AVAILABLE
+    8,     # PF_RDTSCP_INSTRUCTION_AVAILABLE
+})
+
+
 def IsProcessorFeaturePresent(feat: int) -> bool:
-    """Win32 ``IsProcessorFeaturePresent`` -- return ``True`` for the
-    x86 features we emulate."""
-    return True
+    """Win32 ``IsProcessorFeaturePresent`` -- report only the CPU
+    features the pure-Python emulator actually implements."""
+    return feat in _PF_SUPPORTED
 
 
 def IsDebuggerPresent() -> bool:
@@ -655,12 +772,28 @@ def FlsFree(index: int) -> bool:
 # ---------------------------------------------------------------------------
 
 def HeapSize(heap: int, flags: int, ptr: int) -> int:
-    """Win32 ``HeapSize`` -- return a fake size of 16 bytes."""
+    """Win32 ``HeapSize`` -- return the size of the guest block."""
+    emu = _guest_emulator()
+    if emu is not None:
+        size = emu.heap_block_size(ptr)
+        if size:
+            return size
     return 16
 
 
 def HeapReAlloc(heap: int, flags: int, ptr: int, size: int) -> int:
-    """Win32 ``HeapReAlloc`` -- return the original pointer (no-op)."""
+    """Win32 ``HeapReAlloc`` -- grow/shrink a guest heap block."""
+    emu = _guest_emulator()
+    if emu is not None:
+        old_size = emu.heap_block_size(ptr)
+        if old_size:
+            new_ptr = emu.heap_alloc(size)
+            if not new_ptr:
+                return 0
+            keep = min(old_size, size)
+            emu.mem.write(new_ptr, emu.mem.read(ptr, keep))
+            emu.heap_free(ptr)
+            return new_ptr
     return ptr
 
 
@@ -810,50 +943,128 @@ def GetCPInfo(cp: int, info: int = 0) -> bool:
     return IsValidCodePage(cp)
 
 
-def MultiByteToWideChar(cp: int, flags: int, src: bytes,
+def MultiByteToWideChar(cp: int, flags: int, src,
                         src_len: int, dst: int = 0, dst_len: int = 0) -> int:
-    """Win32 ``MultiByteToWideChar`` -- return the number of wide chars."""
+    """Win32 ``MultiByteToWideChar`` -- convert a byte string to UTF-16.
+
+    ``src`` is a guest address when a guest is running; ``dst`` is the
+    guest buffer that receives the result.  With ``dst_len == 0`` the
+    function only reports the required size, exactly like Win32.
+    """
+    if isinstance(src, int):
+        data = _guest_read(src, src_len)
+    else:
+        data = bytes(src)[:src_len]
     try:
-        text = src[:src_len].decode("cp" + str(cp) if cp else "ascii",
-                                       errors="replace")
+        text = data.decode("cp" + str(cp) if cp else "ascii",
+                           errors="replace")
     except (LookupError, UnicodeDecodeError):
-        text = src[:src_len].decode("ascii", errors="replace")
+        text = data.decode("ascii", errors="replace")
+    if dst and dst_len:
+        blob = text.encode("utf-16-le")[:dst_len * 2]
+        _guest_write(dst, blob)
     return len(text)
 
 
-def WideCharToMultiByte(cp: int, flags: int, src: str,
+def WideCharToMultiByte(cp: int, flags: int, src,
                         src_len: int, dst: int = 0, dst_len: int = 0,
                         default_char: int = 0,
                         used_default: int = 0) -> int:
-    """Win32 ``WideCharToMultiByte`` -- return the number of bytes."""
-    if not src:
+    """Win32 ``WideCharToMultiByte`` -- convert UTF-16 to a codepage string.
+
+    ``src`` is a guest address when a guest is running and ``src_len``
+    counts UTF-16 code units (``-1`` means "null terminated").  ``dst`` is
+    the guest buffer that receives the result; with ``dst`` left at zero
+    the function only reports the required size, exactly like Win32.
+    """
+    text = _guest_wide(src, src_len)
+    if not text:
         return 0
+    codec = "cp" + str(cp) if cp else "ascii"
     try:
-        encoded = src[:src_len].encode("cp" + str(cp) if cp else "ascii",
-                                        errors="replace")
+        encoded = text.encode(codec, errors="replace")
     except (LookupError, UnicodeEncodeError):
-        encoded = src[:src_len].encode("ascii", errors="replace")
+        encoded = text.encode("ascii", errors="replace")
+    if dst and dst_len:
+        blob = encoded[:dst_len]
+        _guest_write(dst, blob)
+        return len(blob)
     return len(encoded)
 
 
-def GetStringTypeW(type_: int, src: str, src_len: int,
+#: ``GetStringTypeW`` character-class flags.
+_CSTR_UPPER = 0x0001
+_CSTR_LOWER = 0x0002
+_CSTR_DIGIT = 0x0004
+_CSTR_SPACE = 0x0008
+_CSTR_PUNCT = 0x0010
+_CSTR_CNTRL = 0x0020
+
+
+def _char_class(ch: str) -> int:
+    """Return the ``CSTR_*`` class flags that describe ``ch``."""
+    if ch.isupper():
+        return _CSTR_UPPER
+    if ch.islower():
+        return _CSTR_LOWER
+    if ch.isdigit():
+        return _CSTR_DIGIT
+    if ch.isspace():
+        return _CSTR_SPACE
+    if ch.isprintable():
+        return _CSTR_PUNCT
+    return _CSTR_CNTRL
+
+
+def GetStringTypeW(type_: int, src, src_len: int,
                   char_type: int = 0) -> int:
-    """Win32 ``GetStringTypeW`` -- return 0 (no info)."""
-    return 0
+    """Win32 ``GetStringTypeW`` -- classify the characters of a wide string.
+
+    Returns the combination of ``CSTR_*`` flags that describes the string,
+    which is what the CRT's locale layer consumes.
+    """
+    text = _guest_wide(src, src_len)
+    if not text:
+        return 0
+    flags = 0
+    for ch in text:
+        flags |= _char_class(ch)
+    return flags
 
 
-def CompareStringW(locale: int, flags: int, s1: str, n1: int,
-                   s2: str, n2: int) -> int:
-    """Win32 ``CompareStringW`` -- return CSTR_EQUAL when the entries are equal."""
-    if s1[:n1] == s2[:n2]:
+def CompareStringW(locale: int, flags: int, s1, n1: int,
+                   s2, n2: int) -> int:
+    """Win32 ``CompareStringW`` -- compare two wide strings.
+
+    Returns ``CSTR_EQUAL`` (3), ``CSTR_LESS_THAN`` (1) or
+    ``CSTR_GREATER_THAN`` (2).
+    """
+    left = _guest_wide(s1, n1)
+    right = _guest_wide(s2, n2)
+    if left == right:
         return 3   # CSTR_EQUAL
-    return 1   # CSTR_LESS_THAN
+    return 1 if left < right else 2
 
 
-def LCMapStringW(locale: int, flags: int, src: str, src_len: int,
+def LCMapStringW(locale: int, flags: int, src, src_len: int,
                  dst: int = 0, dst_len: int = 0) -> int:
-    """Win32 ``LCMapStringW`` -- return ``src_len`` (no mapping)."""
-    return src_len
+    """Win32 ``LCMapStringW`` -- case-map a wide string.
+
+    ``LCMAP_LOWERCASE`` (0x100) and ``LCMAP_UPPERCASE`` (0x200) are
+    honoured.  With ``dst`` left at zero the required length is returned.
+    """
+    text = _guest_wide(src, src_len)
+    if not text:
+        return 0
+    if flags & 0x200:            # LCMAP_UPPERCASE
+        text = text.upper()
+    elif flags & 0x100:          # LCMAP_LOWERCASE
+        text = text.lower()
+    if dst and dst_len:
+        blob = text.encode("utf-16-le")[:dst_len * 2]
+        _guest_write(dst, blob)
+        return len(blob) // 2
+    return len(text)
 
 
 # ---------------------------------------------------------------------------

@@ -34,25 +34,65 @@ class BackupSnapshot {
 }
 
 class BackupService {
-  static const String pythonCmd = 'python';
-  // Adjust paths as necessary for standard UmerOS layout
-  static const String umerOsRoot = r'UmerOS';
-  static const String cliPath = r'backup\cli.py'; 
+  static const String _envPython =
+      String.fromEnvironment('UMEROS_PYTHON', defaultValue: 'python');
+  static const String _envRoot =
+      String.fromEnvironment('UMEROS_ROOT', defaultValue: '');
+  static const String _cliRelPath = 'backup/cli.py';
 
-  static Future<List<BackupSnapshot>> listSnapshots() async {
-    final result = await Process.run(pythonCmd, [
-      '-m', 'backup.cli',
-      '--list',
-      '--json'
-    ], workingDirectory: umerOsRoot);
+  /// Executable used to invoke `python -m backup.cli`.
+  static String get pythonCmd => _envPython;
+
+  /// Locate the UmerOS repository root directory dynamically instead of
+  /// relying on a hardcoded relative `'UmerOS'` working directory.
+  ///
+  /// Resolution order:
+  /// 1. Explicit [override] if provided.
+  /// 2. `--dart-define=UMEROS_ROOT=...` compile-time override.
+  /// 3. `UMEROS_ROOT` process environment variable.
+  /// 4. Walk upward from [Directory.current] looking for `backup/cli.py`.
+  /// 5. Fall back to `Directory.current.path`.
+  static String resolveRoot({String? override, Directory? startDir}) {
+    final candidates = <String>[
+      if (override != null && override.trim().isNotEmpty) override.trim(),
+      if (_envRoot.trim().isNotEmpty) _envRoot.trim(),
+      if ((Platform.environment['UMEROS_ROOT'] ?? '').trim().isNotEmpty)
+        Platform.environment['UMEROS_ROOT']!.trim(),
+    ];
+    for (final c in candidates) {
+      return c;
+    }
+
+    Directory dir = (startDir ?? Directory.current).absolute;
+    for (var i = 0; i < 8; i++) {
+      final marker = File('${dir.path}${Platform.pathSeparator}$_cliRelPath');
+      if (marker.existsSync()) {
+        return dir.path;
+      }
+      final parent = dir.parent;
+      if (parent.path == dir.path) break;
+      dir = parent;
+    }
+    return (startDir ?? Directory.current).path;
+  }
+
+  static Future<List<BackupSnapshot>> listSnapshots({String? rootDir}) async {
+    final result = await Process.run(
+      pythonCmd,
+      ['-m', 'backup.cli', '--list', '--json'],
+      workingDirectory: resolveRoot(override: rootDir),
+    );
 
     if (result.exitCode == 0) {
-      if (result.stdout.toString().trim().isEmpty) {
+      final out = result.stdout.toString().trim();
+      if (out.isEmpty) {
         return [];
       }
       try {
-        final List<dynamic> decoded = jsonDecode(result.stdout);
-        return decoded.map((e) => BackupSnapshot.fromJson(e)).toList();
+        final List<dynamic> decoded = jsonDecode(out);
+        return decoded
+            .map((e) => BackupSnapshot.fromJson(e as Map<String, dynamic>))
+            .toList();
       } catch (e) {
         throw Exception('Failed to parse backup list: $e');
       }
@@ -65,37 +105,49 @@ class BackupService {
     String description = 'UI Generated Snapshot',
     String level = 'O',
     String? parts,
+    String? rootDir,
   }) async {
-    List<String> args = [
-      '-m', 'backup.cli',
+    final args = <String>[
+      '-m',
+      'backup.cli',
       '--create',
-      '--comments', description,
-      '--tags', level,
-      '--json'
+      '--comments',
+      description,
+      '--tags',
+      level,
+      '--json',
     ];
 
     if (parts != null && parts.isNotEmpty) {
       args.addAll(['--parts', parts]);
     }
 
-    final result = await Process.run(pythonCmd, args, workingDirectory: umerOsRoot);
+    final result = await Process.run(
+      pythonCmd,
+      args,
+      workingDirectory: resolveRoot(override: rootDir),
+    );
     if (result.exitCode != 0) {
       throw Exception('Failed to create snapshot: ${result.stderr}');
     }
   }
 
-  static Future<bool> restoreSnapshot(String id, {String? parts}) async {
-    List<String> args = [
-      '-m', 'backup.cli',
-      '--restore', id,
-      '--json'
-    ];
+  static Future<bool> restoreSnapshot(
+    String id, {
+    String? parts,
+    String? rootDir,
+  }) async {
+    final args = <String>['-m', 'backup.cli', '--restore', id, '--json'];
 
     if (parts != null && parts.isNotEmpty) {
       args.addAll(['--parts', parts]);
     }
 
-    final result = await Process.run(pythonCmd, args, workingDirectory: umerOsRoot);
+    final result = await Process.run(
+      pythonCmd,
+      args,
+      workingDirectory: resolveRoot(override: rootDir),
+    );
     if (result.exitCode == 0) {
       return true;
     } else {
@@ -103,17 +155,15 @@ class BackupService {
     }
   }
 
-  static Future<void> factoryReset() async {
-    // Factory reset usually requires interactive confirmation, 
-    // but we can pass 'I AGREE' via stdin if the CLI expects it,
-    // though Process.start is better for stdin.
-    final process = await Process.start(pythonCmd, [
-      '-m', 'backup.cli',
-      '--factory-reset'
-    ], workingDirectory: umerOsRoot);
-    
+  static Future<void> factoryReset({String? rootDir}) async {
+    final process = await Process.start(
+      pythonCmd,
+      ['-m', 'backup.cli', '--factory-reset'],
+      workingDirectory: resolveRoot(override: rootDir),
+    );
+
     process.stdin.writeln('I AGREE');
-    
+
     final exitCode = await process.exitCode;
     if (exitCode != 0) {
       throw Exception('Factory reset failed.');

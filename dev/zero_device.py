@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev/zero — Zero-fill device.
+UmerOS /dev/zero — Zero-fill device.  [TODAY]
 
 FHS 3.0 /dev/zero:
   /dev/zero — The zero device. Reads return null bytes (0x00).

@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev/fuse — Filesystem in Userspace.
+UmerOS /dev/fuse — Filesystem in Userspace.  [TODAY]
 
 /dev/fuse (major 10, minor 229):
   FUSE allows implementing filesystems in userspace. The kernel

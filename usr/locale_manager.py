@@ -19,9 +19,14 @@ Locale data and translations.
 Reference: Filesystem Hierarchy - /usr/share/locale
   /usr/share/locale contains locale data files used by the GNU
   C Library and other programs for internationalization.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+from core.usr_root import usr_str
 
 import os
 from dataclasses import dataclass, field
@@ -32,7 +37,7 @@ from typing import Any, Dict, List, Optional, Set
 
 # ─── Constants ───────────────────────────────────────────────────────────────
 
-LOCALE_PATH = "/usr/share/locale"
+LOCALE_PATH = usr_str("share/locale")
 
 LOCALE_CATEGORIES = {
     "LC_MESSAGES": "Message translations",
@@ -301,3 +306,36 @@ def refresh() -> LocaleManager:
     global _global_locale_manager
     _global_locale_manager = LocaleManager()
     return _global_locale_manager
+
+
+__all__ = [
+    "COMMON_LOCALES",
+    "GettextDomain",
+    "LOCALE_CATEGORIES",
+    "LOCALE_PATH",
+    "LocaleCategory",
+    "LocaleEntry",
+    "LocaleManager",
+    "LocaleStatus",
+    "Translation",
+    "TranslationStatus",
+    "get_global_locale_manager",
+    "initialize",
+    "refresh",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

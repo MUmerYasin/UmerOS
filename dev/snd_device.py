@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev/snd — ALSA sound devices.
+UmerOS /dev/snd — ALSA sound devices.  [TODAY]
 
 FHS 3.0 /dev/snd:
   /dev/snd/cardN    — ALSA card device

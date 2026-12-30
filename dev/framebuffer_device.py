@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev — Framebuffer devices.
+UmerOS /dev — Framebuffer devices.  [TODAY]
 
 Framebuffer device files:
   /dev/fb0-31 — Framebuffer display devices

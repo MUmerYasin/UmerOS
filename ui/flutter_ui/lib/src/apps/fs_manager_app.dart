@@ -4,7 +4,7 @@
 /// Manages QFS, VFS, DFS, CRDT objects, snapshots.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../widgets/auto_adjust_box.dart';
@@ -192,7 +192,7 @@ class _SnapshotsTab extends StatelessWidget {
           _SnapshotEntry(name: 'snapshot-2026-10-28', date: '2026-10-28 02:00:00', files: '1,215', status: 'OK', color: Colors.green),
           const SizedBox(height: 16),
           FilledButton.tonalIcon(
-            onPressed: () {},
+            onPressed: null,
             icon: const Icon(Icons.camera),
             label: const Text('Create Snapshot'),
           ),
@@ -257,7 +257,7 @@ class _DistributedTab extends StatelessWidget {
           _InfoRow(label: 'Objects', value: '1,247'),
           const SizedBox(height: 16),
           FilledButton.tonalIcon(
-            onPressed: () {},
+            onPressed: null,
             icon: const Icon(Icons.sync),
             label: const Text('Sync Now'),
           ),

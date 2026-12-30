@@ -19,7 +19,7 @@
 ///     human-readable [description] shown in search results.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../apps/ai_assistant_app.dart';
 import '../apps/ai_manager_app.dart';
@@ -240,8 +240,8 @@ abstract final class AppRegistry {
     ),
     AppDefinition(
       id: 'backupmgr',
-      title: 'Backup Manager',
-      description: 'Manage backups, snapshots, restore and factory reset.',
+      title: 'Backup Overview',
+      description: 'Inspect backup subsystem architecture, snapshots and restore layout.',
       icon: Icons.backup,
       color: Colors.teal.shade700,
       category: AppCategory.tools,
@@ -258,8 +258,8 @@ abstract final class AppRegistry {
     ),
     AppDefinition(
       id: 'cloudmgr',
-      title: 'Cloud Manager',
-      description: 'Manage cloud compute, server and status.',
+      title: 'Cloud Overview',
+      description: 'Inspect cloud compute subsystem layout, server and status.',
       icon: Icons.cloud,
       color: Colors.blue.shade700,
       category: AppCategory.tools,
@@ -396,8 +396,8 @@ abstract final class AppRegistry {
     ),
     AppDefinition(
       id: 'aimgr',
-      title: 'AI Manager',
-      description: 'Manage AI assistant, models, providers and governance.',
+      title: 'AI Overview',
+      description: 'Inspect AI subsystem providers, governance and port settings.',
       icon: Icons.smart_toy,
       color: Colors.purple.shade700,
       category: AppCategory.tools,
@@ -506,8 +506,8 @@ abstract final class AppRegistry {
     ),
     AppDefinition(
       id: 'binmgr',
-      title: 'Bin Manager',
-      description: 'Manage /bin essential command binaries.',
+      title: 'System Binaries',
+      description: 'Inspect /bin essential command binaries overview.',
       icon: Icons.terminal,
       color: Colors.green.shade700,
       category: AppCategory.tools,
@@ -533,8 +533,8 @@ abstract final class AppRegistry {
     ),
     AppDefinition(
       id: 'devmgr',
-      title: 'Dev Manager',
-      description: 'Manage /dev device files, devtmpfs, udev and device drivers.',
+      title: 'Dev Overview',
+      description: 'Inspect /dev device files, devtmpfs, udev and drivers overview.',
       icon: Icons.developer_board,
       color: Colors.purple.shade700,
       category: AppCategory.system,
@@ -652,8 +652,8 @@ abstract final class AppRegistry {
     ),
     AppDefinition(
       id: 'security_center',
-      title: 'Security Center',
-      description: 'Zero-trust, crypto, firewall, Star Shield and sandbox.',
+      title: 'Star Shield & Sandbox',
+      description: 'Zero-trust, crypto, firewall, Star Shield and sandbox controls.',
       icon: Icons.shield,
       color: Colors.red.shade700,
       category: AppCategory.security,

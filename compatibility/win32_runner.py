@@ -59,7 +59,8 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from .pe_loader import PeFile, PeClass
 from .pe_imports import parse_imports
-from .x86_runner import Emulator, EmulatorHalt, EmulatorBreakpoint, EmulatorError
+from .x86_runner import (Emulator, EmulatorHalt, EmulatorBreakpoint,
+                         EmulatorError, REG_RIP)
 
 log = logging.getLogger("UmerOS.Compat.Win32Runner")
 
@@ -254,10 +255,10 @@ class Win32Runner:
             rc = self.emulator.exit_code
         except EmulatorDecodeError if 'EmulatorDecodeError' in dir() else EmulatorError as exc:
             return RunResult(exit_code=-1, steps=self.emulator.steps,
-                              rip_final=self.emulator.regs.get(15),
+                              rip_final=self.emulator.regs.get(REG_RIP),
                               error=str(exc))
         return RunResult(exit_code=rc, steps=self.emulator.steps,
-                          rip_final=self.emulator.regs.get(15))
+                          rip_final=self.emulator.regs.get(REG_RIP))
 
 
 # Convenience import for older Python versions
@@ -498,7 +499,7 @@ def _selftest() -> bool:
     # Load the PE -- section mapping + import resolution.
     runner.load_pe(pe, raw_image=blob)
     # Set RIP to the entry point and run.
-    runner.emulator.regs.set(15, 0x1000)
+    runner.emulator.regs.set(REG_RIP, 0x1000)
     try:
         rc = runner.emulator.run(max_steps=50)
     except EmulatorHalt:

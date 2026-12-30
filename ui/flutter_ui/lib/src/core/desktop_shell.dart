@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'start_menu.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -11,6 +12,7 @@ import '../widgets/dock.dart';
 import '../widgets/draggable_window.dart';
 import '../widgets/auto_adjust_box.dart';
 import '../widgets/live_view_capsule.dart';
+import '../services/live_task_controller.dart';
 import '../services/material3_theme.dart';
 import '../../services/clipboard_manager.dart';
 import 'package:file_picker/file_picker.dart';
@@ -27,6 +29,7 @@ class _DesktopShellState extends State<DesktopShell> {
   String _currentDate = '';
   Timer? _timer;
   bool _showLaunchPad = false;
+  bool _showStartMenu = false;
   final FocusNode _keyboardFocusNode = FocusNode();
 
   @override
@@ -153,6 +156,8 @@ class _DesktopShellState extends State<DesktopShell> {
                       setState(() => _showLaunchPad = !_showLaunchPad),
                   onToggleTheme: () => themeProvider.toggleTheme(),
                   onOpenApp: _openApp,
+                  onToggleStartMenu: () =>
+                      setState(() => _showStartMenu = !_showStartMenu),
                 ),
               ),
 
@@ -199,7 +204,7 @@ class _DesktopShellState extends State<DesktopShell> {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                child: Dock(onOpenApp: _openApp),
+                child: Dock(onOpenApp: _openApp, onStartMenu: () => setState(() => _showStartMenu = !_showStartMenu)),
               ),
 
               // Real Display Brightness Screen Dimmer Overlay
@@ -256,6 +261,14 @@ class _DesktopShellState extends State<DesktopShell> {
                   onClose: () => setState(() => _showLaunchPad = false),
                   onOpenApp: _openApp,
                 ),
+
+              // Start Menu Popup (Windows-like)
+              if (_showStartMenu)
+                StartMenu(
+                  key: const ValueKey('start_menu'),
+                  onClose: () => setState(() => _showStartMenu = false),
+                  onOpenApp: _openApp,
+                ),
             ],
           ),
         ),
@@ -273,6 +286,7 @@ class _MenuBar extends StatelessWidget {
   final VoidCallback onToggleLaunchPad;
   final VoidCallback onToggleTheme;
   final OpenAppFn onOpenApp;
+  final VoidCallback onToggleStartMenu;
 
   const _MenuBar({
     required this.currentTime,
@@ -280,6 +294,7 @@ class _MenuBar extends StatelessWidget {
     required this.onToggleLaunchPad,
     required this.onToggleTheme,
     required this.onOpenApp,
+    required this.onToggleStartMenu,
   });
 
   Widget _entry(BuildContext context, String id) {
@@ -315,7 +330,7 @@ class _MenuBar extends StatelessWidget {
 
     return Container(
       height: 36,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.9),
         border: Border(
@@ -326,6 +341,22 @@ class _MenuBar extends StatelessWidget {
       ),
       child: Row(
         children: [
+          // Start Menu Button (Windows-like)
+          Padding(
+            padding: const EdgeInsets.only(right: 2),
+            child: IconButton(
+              icon: const Icon(Icons.grid_view_rounded, size: 16),
+              tooltip: 'Start Menu',
+              onPressed: onToggleStartMenu,
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              padding: const EdgeInsets.all(4),
+              style: IconButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            ),
+          ),
           // UmerOS Logo Dropdown Menu
           PopupMenuButton<String>(
             tooltip: 'UmerOS System Menu',
@@ -467,9 +498,12 @@ class _MenuBar extends StatelessWidget {
           ),
 
           // HarmonyOS-style Live Task Status Capsule (实况窗)
-          LiveViewCapsule(
-            activeTasks: const [],
-            onTapTask: (_) => onOpenApp(AppRegistry.byId('kernel_manager')!),
+          Consumer<LiveTaskController>(
+            builder: (context, liveTasks, _) => LiveViewCapsule(
+              activeTasks: liveTasks.activeTasks,
+              onCancelTask: liveTasks.cancelTask,
+              onTapTask: (_) => onOpenApp(AppRegistry.byId('kernel_manager')!),
+            ),
           ),
 
           // Universal Clipboard History Trigger (Ctrl+Shift+V)
@@ -480,6 +514,10 @@ class _MenuBar extends StatelessWidget {
               color: appState.isClipboardOpen ? colorScheme.primary : null,
             ),
             tooltip: 'Clipboard History (Ctrl+Shift+V)',
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
             onPressed: () => appState.toggleClipboard(),
           ),
 
@@ -491,6 +529,10 @@ class _MenuBar extends StatelessWidget {
               color: appState.isScratchpadOpen ? colorScheme.primary : null,
             ),
             tooltip: 'Quick Scratchpad (Ctrl+Shift+N)',
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
             onPressed: () => appState.toggleScratchpad(),
           ),
 
@@ -498,6 +540,10 @@ class _MenuBar extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.search, size: 18),
             tooltip: 'Search Apps & Commands (Ctrl+K)',
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
             onPressed: () => appState.toggleSearch(),
           ),
 
@@ -510,6 +556,10 @@ class _MenuBar extends StatelessWidget {
               size: 18,
             ),
             tooltip: 'Toggle Theme Mode',
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
             onPressed: onToggleTheme,
           ),
 
@@ -521,6 +571,10 @@ class _MenuBar extends StatelessWidget {
               color: appState.isControlCenterOpen ? colorScheme.primary : null,
             ),
             tooltip: 'Control Center',
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
             onPressed: () => appState.toggleControlCenter(),
           ),
 
@@ -537,12 +591,16 @@ class _MenuBar extends StatelessWidget {
                       : null,
                 ),
                 tooltip: 'Notification Center',
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
                 onPressed: () => appState.toggleNotificationTray(),
               ),
               if (appState.unreadNotificationCount > 0)
                 Positioned(
-                  top: 6,
-                  right: 6,
+                  top: 3,
+                  right: 3,
                   child: Container(
                     padding: const EdgeInsets.all(3),
                     decoration: const BoxDecoration(
@@ -619,7 +677,6 @@ class _DesktopGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final appState = Provider.of<AppState>(context);
     final desktopItems = appState.desktopItems;
-    final apps = AppRegistry.apps;
 
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
@@ -628,8 +685,8 @@ class _DesktopGrid extends StatelessWidget {
         spacing: 28,
         runSpacing: 28,
         children: [
-          // Regular apps from AppRegistry
-          ...apps.map((app) => _buildAppIcon(context, app)),
+          // Essential desktop icons (Linux GNOME style: minimal, clean desktop)
+          ..._buildEssentialDesktopIcons(context, onOpenApp),
           // Desktop items (folders, files, etc.)
           ...desktopItems.map((item) => _buildDesktopItem(context, item, appState)),
         ],
@@ -637,28 +694,20 @@ class _DesktopGrid extends StatelessWidget {
     );
   }
 
-  Widget _buildAppIcon(BuildContext context, AppDefinition app) {
-    final appState = Provider.of<AppState>(context, listen: true);
-    final iconSize = appState.iconSize;
-    final containerSize = iconSize * 2.5; // 16->40, 24->60, 32->80, 48->120
-    final iconDisplaySize = iconSize * 1.5; // 16->24, 24->36, 32->48, 48->72
+  List<Widget> _buildEssentialDesktopIcons(BuildContext context, OpenAppFn onOpenApp) {
+    final essentialApps = [
+      AppRegistry.byId('files'),
+      AppRegistry.byId('terminal'),
+      AppRegistry.byId('settings'),
+      AppRegistry.byId('browser'),
+    ].whereType<AppDefinition>().toList();
 
-    return SizedBox(
-      width: containerSize + 22, // Add padding for label
-      child: Draggable<String>(
-        data: app.id,
-        feedback: Material(
-          color: Colors.transparent,
-          child: Container(
-            width: containerSize,
-            height: containerSize,
-            decoration: BoxDecoration(
-              color: app.color.withValues(alpha: 0.8),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Icon(app.icon, size: iconDisplaySize * 0.8, color: Colors.white),
-          ),
-        ),
+    return essentialApps.map((app) {
+      final iconSize = 24.0;
+      final containerSize = iconSize * 2.5;
+      final iconDisplaySize = iconSize * 1.5;
+      return SizedBox(
+        width: containerSize + 22,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: Semantics(
@@ -678,22 +727,9 @@ class _DesktopGrid extends StatelessWidget {
                       border: Border.all(
                         color: app.color.withValues(alpha: 0.3),
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: app.color.withValues(alpha: 0.15),
-                          blurRadius: 12,
-                          spreadRadius: 1,
-                        ),
-                      ],
                     ),
                     child: Icon(app.icon, size: iconDisplaySize, color: app.color),
-                  )
-                      .animate()
-                      .scale(
-                        begin: const Offset(0.92, 0.92),
-                        end: const Offset(1, 1),
-                        duration: 200.ms,
-                      ),
+                  ),
                   const SizedBox(height: 8),
                   Text(
                     app.title,
@@ -713,8 +749,8 @@ class _DesktopGrid extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
+      );
+    }).toList();
   }
 
   Widget _buildDesktopItem(BuildContext context, DesktopItemData item, AppState appState) {

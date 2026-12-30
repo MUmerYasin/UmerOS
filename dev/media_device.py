@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev — Media framework devices.
+UmerOS /dev — Media framework devices.  [TODAY]
 
  media device files:
   /dev/media0-31  — Media Controller API (V4L2 pipeline)

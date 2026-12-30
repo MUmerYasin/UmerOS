@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev/loop-control — Loop device control node.
+UmerOS /dev/loop-control — Loop device control node.  [TODAY]
 
 /dev/loop-control (major 10, minor 237):
   Provides ioctl interface to dynamically allocate and free

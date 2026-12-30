@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev — Memory and I/O port access devices.
+UmerOS /dev — Memory and I/O port access devices.  [TODAY]
 
  /dev/mem, /dev/kmem, /dev/port:
   /dev/mem   — Physical memory access (major 1, minor 1)

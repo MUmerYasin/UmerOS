@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev/mapper — Device-mapper (LVM, dm-crypt).
+UmerOS /dev/mapper — Device-mapper (LVM, dm-crypt).  [TODAY]
 
 FHS 3.0 /dev/mapper:
   /dev/mapper/ — Device-mapper control and logical volumes.

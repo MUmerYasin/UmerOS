@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Umer OS Initrd Builder
+Umer OS Initrd Builder  [TODAY]
 ======================
 Build a real, bootable initramfs image from a Python description.
 

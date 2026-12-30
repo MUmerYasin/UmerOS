@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'dart:io';
 import 'package:provider/provider.dart';
 import '../core/app_state.dart';
@@ -10,8 +10,9 @@ class Dock extends StatefulWidget {
   /// Launch callback supplied by the shell; routes through the central
   /// [AppRegistry] so there is exactly one place that knows app metadata.
   final OpenAppFn onOpenApp;
+  final VoidCallback? onStartMenu;
 
-  const Dock({super.key, required this.onOpenApp});
+  const Dock({super.key, required this.onOpenApp, this.onStartMenu});
 
   @override
   State<Dock> createState() => _DockState();

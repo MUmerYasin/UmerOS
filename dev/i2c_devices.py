@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev/i2c-* — I2C bus devices.
+UmerOS /dev/i2c-* — I2C bus devices.  [TODAY]
 
 /dev/i2c-* (major 89):
   /dev/i2c-0 through /dev/i2c-31 — I2C bus adapters.

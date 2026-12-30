@@ -5,7 +5,7 @@
 /// installation, and endpoint testing.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../widgets/auto_adjust_box.dart';
@@ -146,7 +146,7 @@ class _ReachabilityTab extends StatelessWidget {
           _StatRow(label: 'Status', value: 'OK', color: Colors.green),
           const SizedBox(height: 16),
           FilledButton.tonalIcon(
-            onPressed: () {},
+            onPressed: null,
             icon: const Icon(Icons.play_arrow, size: 16),
             label: const Text('Run Check'),
           ),
@@ -196,7 +196,7 @@ class _ReadmeDriftTab extends StatelessWidget {
           _StatRow(label: 'Status', value: 'OK', color: Colors.green),
           const SizedBox(height: 16),
           FilledButton.tonalIcon(
-            onPressed: () {},
+            onPressed: null,
             icon: const Icon(Icons.play_arrow, size: 16),
             label: const Text('Run Check'),
           ),
@@ -223,13 +223,13 @@ class _DependenciesTab extends StatelessWidget {
           Row(
             children: [
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.download, size: 16),
                 label: const Text('Install Deps'),
               ),
               const SizedBox(width: 8),
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.refresh, size: 16),
                 label: const Text('Check'),
               ),
@@ -365,7 +365,7 @@ class _ReferenceTab extends StatelessWidget {
           _StatRow(label: 'Compile Check', value: 'PASS', color: Colors.green),
           const SizedBox(height: 16),
           FilledButton.tonalIcon(
-            onPressed: () {},
+            onPressed: null,
             icon: const Icon(Icons.play_arrow, size: 16),
             label: const Text('Run Mark Reference'),
           ),

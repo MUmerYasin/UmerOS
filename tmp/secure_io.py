@@ -31,8 +31,8 @@ Security Principles:
 3. Cryptographically Secure Entropy:
    Generates unguessable pseudorandom tokens using `secrets` / `os.urandom`.
 
-Author: UmerOS Project
-License: GPL-3.0 (GNU General Public License Version 3)
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
@@ -41,12 +41,11 @@ import logging
 import os
 import secrets
 import shutil
-import stat
 import string
 from pathlib import Path
-from typing import Any, Callable, Generator, Optional, Tuple
+from typing import Optional
 
-from .fhs import DEFAULT_TMP_ROOT
+from .fhs import default_tmp_root
 
 log = logging.getLogger("UmerOS.Tmp.SecureIO")
 
@@ -70,7 +69,7 @@ class SecureIO:
         """
         Atomically and securely creates a temporary file with mode 0600.
         """
-        target_dir = Path(dir_path or DEFAULT_TMP_ROOT).resolve()
+        target_dir = Path(dir_path or default_tmp_root()).expanduser().resolve()
         target_dir.mkdir(parents=True, exist_ok=True)
 
         max_attempts = 100
@@ -112,7 +111,7 @@ class SecureIO:
         """
         Atomically and securely creates a temporary directory with mode 0700.
         """
-        target_dir = Path(dir_path or DEFAULT_TMP_ROOT).resolve()
+        target_dir = Path(dir_path or default_tmp_root()).expanduser().resolve()
         target_dir.mkdir(parents=True, exist_ok=True)
 
         max_attempts = 100
@@ -143,7 +142,7 @@ class SecureIO:
         Emulates POSIX mktemp utility.
         Replaces trailing 'X' characters in the template with random characters.
         """
-        target_dir = Path(tmp_dir or DEFAULT_TMP_ROOT).resolve()
+        target_dir = Path(tmp_dir or default_tmp_root()).expanduser().resolve()
         target_dir.mkdir(parents=True, exist_ok=True)
 
         if "X" not in template:

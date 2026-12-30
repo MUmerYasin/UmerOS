@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev — NVMe (Non-Volatile Memory Express) devices.
+UmerOS /dev — NVMe (Non-Volatile Memory Express) devices.  [TODAY]
 
  /dev structure:
   /dev/nvme0, /dev/nvme1, ...       — NVMe controller char devices (240:0+)

@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS Modern Udev — next-generation userspace device management.
+UmerOS Modern Udev — next-generation userspace device management.  [TODAY]
 
 Techniques adopted from systemd-udevd / modern mainline practice that
 were previously absent from UmerOS:

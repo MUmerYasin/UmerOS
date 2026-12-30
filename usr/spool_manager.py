@@ -21,7 +21,14 @@ Manages:
 - /usr/spool/locks -> /var/lock symlink
 - /usr/tmp -> /var/tmp symlink (if not handled elsewhere)
 - Spool directory validation
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
+from __future__ import annotations
+
+from core.usr_root import has_usr_root_override, resolve_usr_root, usr_path
+
 
 import os
 from enum import Enum, IntEnum
@@ -86,13 +93,13 @@ class SpoolManager:
     # FHS 3.0 required symlinks
     REQUIRED_SYMLINKS = {
         "spool": {
-            "path": Path("/usr/spool"),
+            "path": usr_path("spool"),
             "target": Path("/var/spool"),
             "type": SpoolType.SPOOL,
             "description": "FHS 3.0 required: /usr/spool -> /var/spool"
         },
         "spool_locks": {
-            "path": Path("/usr/spool/locks"),
+            "path": usr_path("spool/locks"),
             "target": Path("/var/lock"),
             "type": SpoolType.LOCKS,
             "description": "FHS 3.0 required: /usr/spool/locks -> /var/lock"
@@ -102,14 +109,26 @@ class SpoolManager:
     # Optional symlinks (common on many systems)
     OPTIONAL_SYMLINKS = {
         "tmp": {
-            "path": Path("/usr/tmp"),
+            "path": usr_path("tmp"),
             "target": Path("/var/tmp"),
             "type": SpoolType.SPOOL_TMP,
             "description": "Optional: /usr/tmp -> /var/tmp"
         },
     }
 
-    def __init__(self):
+    def __init__(self, usr_root: str | Path | None = None):
+        if has_usr_root_override(usr_root):
+            root = resolve_usr_root(usr_root)
+            req_rel = {"spool": "spool", "spool_locks": "spool/locks"}
+            opt_rel = {"tmp": "tmp"}
+            self.REQUIRED_SYMLINKS = {
+                k: {**v, "path": root / req_rel[k]}
+                for k, v in self.REQUIRED_SYMLINKS.items()
+            }
+            self.OPTIONAL_SYMLINKS = {
+                k: {**v, "path": root / opt_rel[k]}
+                for k, v in self.OPTIONAL_SYMLINKS.items()
+            }
         self._entries: Dict[str, SpoolEntry] = {}
         self._refresh()
 
@@ -226,3 +245,28 @@ class SpoolManager:
 
 # Singleton instance
 spool_manager = SpoolManager()
+
+
+__all__ = [
+    "SpoolEntry",
+    "SpoolManager",
+    "SpoolStatus",
+    "SpoolType",
+    "spool_manager",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

@@ -19,8 +19,13 @@ Manages Wayland protocol definitions:
 - Stable protocol extensions
 - Unstable protocol extensions
 - Protocol XML files
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 from __future__ import annotations
+from core.usr_root import usr_path, usr_str
+
 from enum import IntEnum
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -61,8 +66,8 @@ class WaylandProtocol:
         }
 
 
-WAYLAND_PATH = "/usr/share/wayland"
-WAYLAND_PROTOCOLS_PATH = "/usr/share/wayland-protocols"
+WAYLAND_PATH = usr_str("share/wayland")
+WAYLAND_PROTOCOLS_PATH = usr_str("share/wayland-protocols")
 
 PROTOCOL_DIRS = {
     ProtocolStability.CORE: ["core"],
@@ -103,10 +108,10 @@ KNOWN_PROTOCOLS = {
 class WaylandProtocolManager:
     """Manages /usr/share/wayland and /usr/share/wayland-protocols"""
 
-    def __init__(self):
+    def __init__(self, usr_root: str | Path | None = None):
         self._protocols: Dict[str, WaylandProtocol] = {}
-        self._wayland_path = Path(WAYLAND_PATH)
-        self._protocols_path = Path(WAYLAND_PROTOCOLS_PATH)
+        self._wayland_path = usr_path("share/wayland", root=usr_root)
+        self._protocols_path = usr_path("share/wayland-protocols", root=usr_root)
         self._initialized = False
 
     def initialize(self) -> bool:
@@ -240,3 +245,33 @@ def initialize() -> bool:
 
 def refresh() -> bool:
     return get_global_wayland_protocol_manager().refresh()
+
+
+__all__ = [
+    "KNOWN_PROTOCOLS",
+    "PROTOCOL_DIRS",
+    "ProtocolStability",
+    "WAYLAND_PATH",
+    "WAYLAND_PROTOCOLS_PATH",
+    "WaylandProtocol",
+    "WaylandProtocolManager",
+    "get_global_wayland_protocol_manager",
+    "initialize",
+    "refresh",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

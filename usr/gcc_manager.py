@@ -11,17 +11,33 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+# [SIMULATED] Reference corpus - no real kernel syscalls, ioctls, or privileged OS access (H301).
+
 """
 UmerOS GCC Support Manager (/usr/lib/gcc)
 ==========================================
+Status: SIMULATED / EXPERIMENTAL - reference corpus, in-memory model only.
+        No real kernel syscalls, ioctls, or privileged OS access (H301).
 GCC (GNU Compiler Collection) support files and libraries.
 
   Filesystem Hierarchy - /usr/lib/gcc
   /usr/lib/gcc contains GCC support files including compiler
   libraries, specifications, and executables.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+# Machine-readable simulation flag (H301); see docs/reference_corpus.md.
+SIMULATED = True
+SIMULATION_NOTE = (
+    "Reference-corpus model; no real kernel syscalls, ioctls, or "
+    "privileged OS access (H301)."
+)
+
+from core.usr_root import usr_str
 
 import os
 from dataclasses import dataclass, field
@@ -32,7 +48,7 @@ from typing import Any, Dict, List, Optional
 
 # ─── Constants ───────────────────────────────────────────────────────────────
 
-GCC_PATH = "/usr/lib/gcc"
+GCC_PATH = usr_str("lib/gcc")
 
 GCC_CATEGORIES = {
     "LIBRARY": "Compiler support libraries",
@@ -251,3 +267,37 @@ def refresh() -> GccManager:
     global _global_gcc_manager
     _global_gcc_manager = GccManager()
     return _global_gcc_manager
+
+
+__all__ = [
+    "GCC_CATEGORIES",
+    "GCC_PATH",
+    "GccInstallation",
+    "GccLibType",
+    "GccLibrary",
+    "GccManager",
+    "GccSpec",
+    "GccStatus",
+    "SIMULATED",
+    "SIMULATION_NOTE",
+    "SUPPORTED_LANGUAGES",
+    "get_global_gcc_manager",
+    "initialize",
+    "refresh",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

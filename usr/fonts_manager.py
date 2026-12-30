@@ -19,9 +19,14 @@ System fonts and font configuration.
   Filesystem Hierarchy - /usr/share/fonts
   /usr/share/fonts contains system-wide font files and font
   configuration. Fonts are organized by type and purpose.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+from core.usr_root import usr_str
 
 import os
 from dataclasses import dataclass, field
@@ -32,7 +37,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 # ─── Constants ───────────────────────────────────────────────────────────────
 
-FONTS_PATH = "/usr/share/fonts"
+FONTS_PATH = usr_str("share/fonts")
 
 FONT_CATEGORIES = {
     "TRUETYPE": "TrueType fonts (.ttf)",
@@ -349,3 +354,37 @@ def refresh() -> FontsManager:
     global _global_fonts_manager
     _global_fonts_manager = FontsManager()
     return _global_fonts_manager
+
+
+__all__ = [
+    "FONTS_PATH",
+    "FONT_CATEGORIES",
+    "FONT_LANGUAGES",
+    "FONT_PURPOSES",
+    "FontConfig",
+    "FontFamily",
+    "FontFile",
+    "FontPurpose",
+    "FontStatus",
+    "FontType",
+    "FontsManager",
+    "get_global_fonts_manager",
+    "initialize",
+    "refresh",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

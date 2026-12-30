@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Umer OS Initrd mounts
+Umer OS Initrd mounts  [TODAY]
 =====================
 The set of operations the rest of the initrd runtime performs *inside*
 the mounted tmpfs: ``mount``-like calls, ``chroot``, populating

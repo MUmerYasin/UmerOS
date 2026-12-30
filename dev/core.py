@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev Core — Device types, nodes, and central manager.
+UmerOS /dev Core — Device types, nodes, and central manager.  [TODAY]
 
 Provides the foundation for all /dev device files:
   DeviceType   — Enum (char, block, fifo, socket, symlink)

@@ -19,7 +19,7 @@
 ///                   per tab, no decoration for decoration
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/kvm_service.dart';

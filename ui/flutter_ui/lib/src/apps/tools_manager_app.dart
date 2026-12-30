@@ -4,7 +4,7 @@
 /// Manages installation, system info, disk, network, and process tools.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../widgets/auto_adjust_box.dart';
@@ -275,7 +275,7 @@ class _NetworkTool extends StatelessWidget {
         title: Text(name, style: GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 13)),
         subtitle: Text(description, style: GoogleFonts.inter(fontSize: 12)),
         trailing: FilledButton.tonal(
-          onPressed: () {},
+          onPressed: null,
           child: const Text('Run', style: TextStyle(fontSize: 12)),
         ),
       ),
@@ -364,19 +364,19 @@ class _InstallerTab extends StatelessWidget {
           Row(
             children: [
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.install_desktop, size: 16),
                 label: const Text('Install'),
               ),
               const SizedBox(width: 8),
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.verified, size: 16),
                 label: const Text('Verify'),
               ),
               const SizedBox(width: 8),
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.delete_forever, size: 16),
                 label: const Text('Uninstall'),
               ),

@@ -13,7 +13,7 @@
 
 #!/usr/bin/env python3
 """
-Umer OS Initrd /init entry point
+Umer OS Initrd /init entry point  [TODAY]
 ================================
 A thin wrapper that lets the initrd boot as a real ``/init`` binary
 inside the unpacked tmpfs.

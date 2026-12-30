@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev — SCSI/SATA/SCSI Generic/Tape/BSG block and char devices.
+UmerOS /dev — SCSI/SATA/SCSI Generic/Tape/BSG block and char devices.  [TODAY]
 
   /dev structure:
   /dev/sda, /dev/sdb, ... /dev/sdz     — SCSI/SATA block devices

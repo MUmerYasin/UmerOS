@@ -4,7 +4,7 @@
 /// Manages logs, spool, cache, mail, and FHS /var directories.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../widgets/auto_adjust_box.dart';
@@ -162,17 +162,17 @@ class _LogsTab extends StatelessWidget {
                 IconButton(
                   icon: const Icon(Icons.visibility, size: 18),
                   tooltip: 'View',
-                  onPressed: () {},
+                  onPressed: null,
                 ),
                 IconButton(
                   icon: const Icon(Icons.compress, size: 18),
                   tooltip: 'Rotate/Compress',
-                  onPressed: () {},
+                  onPressed: null,
                 ),
                 IconButton(
                   icon: const Icon(Icons.delete_outline, size: 18),
                   tooltip: 'Clear',
-                  onPressed: () {},
+                  onPressed: null,
                 ),
               ],
             ),
@@ -217,13 +217,13 @@ class _CacheTab extends StatelessWidget {
           Row(
             children: [
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.cleaning_services, size: 16),
                 label: const Text('Clear All Caches'),
               ),
               const SizedBox(width: 8),
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.refresh, size: 16),
                 label: const Text('Refresh'),
               ),
@@ -289,13 +289,13 @@ class _SpoolTab extends StatelessWidget {
           Row(
             children: [
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.delete_sweep, size: 16),
                 label: const Text('Clear Spool'),
               ),
               const SizedBox(width: 8),
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.refresh, size: 16),
                 label: const Text('Refresh'),
               ),
@@ -338,7 +338,7 @@ class _SpoolJob extends StatelessWidget {
         trailing: IconButton(
           icon: const Icon(Icons.cancel, size: 18),
           tooltip: 'Cancel job',
-          onPressed: () {},
+          onPressed: null,
         ),
       ),
     );
@@ -491,13 +491,13 @@ class _LibTab extends StatelessWidget {
           Row(
             children: [
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.refresh, size: 16),
                 label: const Text('Refresh State'),
               ),
               const SizedBox(width: 8),
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.cleaning_services, size: 16),
                 label: const Text('Clean Stale State'),
               ),

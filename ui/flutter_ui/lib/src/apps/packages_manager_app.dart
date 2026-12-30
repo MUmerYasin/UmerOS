@@ -4,7 +4,7 @@
 /// Manages installed packages, registry, search, build, and trust keys.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../widgets/auto_adjust_box.dart';
@@ -354,7 +354,7 @@ class _BuildTab extends StatelessWidget {
           _InfoRow(label: 'Format', value: '.umerpkg (tar.gz)'),
           const SizedBox(height: 16),
           FilledButton.icon(
-            onPressed: () {},
+            onPressed: null,
             icon: const Icon(Icons.build),
             label: const Text('Build Package'),
           ),
@@ -400,7 +400,7 @@ class _TrustKeysTab extends StatelessWidget {
           _TrustKeyEntry(name: 'umer-test-dev', algo: 'Ed25519', status: 'Trusted', color: Colors.green),
           const SizedBox(height: 16),
           FilledButton.tonalIcon(
-            onPressed: () {},
+            onPressed: null,
             icon: const Icon(Icons.add),
             label: const Text('Pin New Key'),
           ),

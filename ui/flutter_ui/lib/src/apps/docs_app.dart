@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../widgets/auto_adjust_box.dart';
 
@@ -1234,7 +1234,7 @@ umer-ai hub push --model=my-custom-model
           Align(
             alignment: Alignment.centerRight,
             child: OutlinedButton.icon(
-              onPressed: () {},
+              onPressed: null,
               icon: const Icon(Icons.edit, size: 16),
               label: const Text('Edit on GitHub'),
               style: OutlinedButton.styleFrom(

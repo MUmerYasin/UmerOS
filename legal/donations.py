@@ -30,6 +30,7 @@ License: GPL-3.0 (GNU General Public License Version 3)
 from __future__ import annotations
 
 import enum
+import re
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -39,11 +40,52 @@ from .creator_config import DEFAULT_FUNDING_CHANNELS, load_creator_config
 
 
 class DonationTier(str, enum.Enum):
-    PLATINUM = "Platinum Sponsor (No Limites)"
+    """Recognition tiers; each label states its minimum USD threshold (H142)."""
+
+    PLATINUM = "Platinum Sponsor ($10,000+)"
     GOLD = "Gold Sponsor ($2,500+)"
-    SILVER = "Silver Sponsor ($50+)"
-    BACKER = "Project Backer ($10+)"
+    SILVER = "Silver Sponsor ($500+)"
+    BACKER = "Project Backer ($100+)"
     COMMUNITY = "Community Supporter ($1+)"
+
+
+# Single source of truth for tier minimums (USD, descending).  The numeric
+# threshold in each DonationTier label MUST match this table (checked by
+# _selftest); tier_for_amount() derives the tier from these values so the
+# labels and the acceptance logic cannot drift apart again (H142).
+TIER_THRESHOLDS_USD: Dict[DonationTier, int] = {
+    DonationTier.PLATINUM: 10_000,
+    DonationTier.GOLD: 2_500,
+    DonationTier.SILVER: 500,
+    DonationTier.BACKER: 100,
+    DonationTier.COMMUNITY: 1,
+}
+
+
+def tier_for_amount(amount_usd: float) -> DonationTier:
+    """Return the recognition tier matching ``amount_usd`` (H142).
+
+    Args:
+        amount_usd: Donation amount in US dollars.
+
+    Returns:
+        The highest :class:`DonationTier` whose threshold is met, or
+        ``COMMUNITY`` for amounts below the smallest threshold.
+    """
+    for tier, minimum in TIER_THRESHOLDS_USD.items():
+        if amount_usd >= minimum:
+            return tier
+    return DonationTier.COMMUNITY
+
+
+def _selftest() -> bool:
+    """Verify every tier label threshold agrees with TIER_THRESHOLDS_USD."""
+    for tier, minimum in TIER_THRESHOLDS_USD.items():
+        m = re.search(r"\$([\d,]+)\+", tier.value)
+        if m is None or int(m.group(1).replace(",", "")) != minimum:
+            print(f"donations selftest FAIL: {tier.name} {tier.value} != {minimum}")
+            return False
+    return True
 
 
 @dataclass
@@ -108,16 +150,7 @@ class DonationsManager:
         public_note: str = "",
     ) -> DonationRecord:
         """Registers a new donation and assigns tier."""
-        if amount_usd >= 10000:
-            tier = DonationTier.PLATINUM
-        elif amount_usd >= 2500:
-            tier = DonationTier.GOLD
-        elif amount_usd >= 500:
-            tier = DonationTier.SILVER
-        elif amount_usd >= 100:
-            tier = DonationTier.BACKER
-        else:
-            tier = DonationTier.COMMUNITY
+        tier = tier_for_amount(amount_usd)
 
         rec = DonationRecord(
             donor_name=donor_name,

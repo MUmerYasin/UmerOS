@@ -11,16 +11,30 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+# [SIMULATED] Reference corpus - no real kernel syscalls, ioctls, or privileged OS access (H301).
+
 """
 UmerOS Perf Module
 ===================
+Status: SIMULATED / EXPERIMENTAL - reference corpus, in-memory model only.
+        No real kernel syscalls, ioctls, or privileged OS access (H301).
 Kernel perf event subsystem and ring buffer interface.
 Implements performance counters, sampling, and ring buffer I/O.
 
 Reference: docs.kernel.org/userspace-api/perf.html
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+# Machine-readable simulation flag (H301); see docs/reference_corpus.md.
+SIMULATED = True
+SIMULATION_NOTE = (
+    "Reference-corpus model; no real kernel syscalls, ioctls, or "
+    "privileged OS access (H301)."
+)
 
 from dataclasses import dataclass, field
 from enum import IntEnum, auto
@@ -559,3 +573,110 @@ def get_global_perf() -> Perf:
     if _global_perf is None:
         _global_perf = Perf()
     return _global_perf
+
+
+__all__ = [
+    "EACCES",
+    "EAGAIN",
+    "EBUSY",
+    "EINVAL",
+    "ENOENT",
+    "ENOMEM",
+    "ERROR",
+    "PERF_ATTR_SIZE_VER1",
+    "PERF_ATTR_SIZE_VER2",
+    "PERF_ATTR_SIZE_VER3",
+    "PERF_ATTR_SIZE_VER4",
+    "PERF_ATTR_SIZE_VER5",
+    "PERF_COUNT_HW_BRANCH_INSTRUCTIONS",
+    "PERF_COUNT_HW_BRANCH_MISSES",
+    "PERF_COUNT_HW_BUS_CYCLES",
+    "PERF_COUNT_HW_CACHE_MISSES",
+    "PERF_COUNT_HW_CACHE_REFERENCES",
+    "PERF_COUNT_HW_CPU_CYCLES",
+    "PERF_COUNT_HW_INSTRUCTIONS",
+    "PERF_COUNT_HW_REF_CPU_CYCLES",
+    "PERF_COUNT_HW_STALLED_CYCLES_BACKEND",
+    "PERF_COUNT_HW_STALLED_CYCLES_FRONTEND",
+    "PERF_COUNT_SW_ALIGNMENT_FAULTS",
+    "PERF_COUNT_SW_BPF_OUTPUT",
+    "PERF_COUNT_SW_CONTEXT_SWITCHES",
+    "PERF_COUNT_SW_CPU_CLOCK",
+    "PERF_COUNT_SW_CPU_MIGRATIONS",
+    "PERF_COUNT_SW_DUMMY",
+    "PERF_COUNT_SW_EMULATION_FAULTS",
+    "PERF_COUNT_SW_PAGE_FAULTS",
+    "PERF_COUNT_SW_PAGE_FAULTS_MAJ",
+    "PERF_COUNT_SW_PAGE_FAULTS_MIN",
+    "PERF_COUNT_SW_TASK_CLOCK",
+    "PERF_EVENT_IOC_DISABLE",
+    "PERF_EVENT_IOC_ENABLE",
+    "PERF_EVENT_IOC_ID",
+    "PERF_EVENT_IOC_MODIFY_ATTRIBUTES",
+    "PERF_EVENT_IOC_PAUSE_OUTPUT",
+    "PERF_EVENT_IOC_PERIOD",
+    "PERF_EVENT_IOC_QUERY_BPF",
+    "PERF_EVENT_IOC_REFRESH",
+    "PERF_EVENT_IOC_RESET",
+    "PERF_EVENT_IOC_SET_BPF",
+    "PERF_EVENT_IOC_SET_FILTER",
+    "PERF_EVENT_IOC_SET_OUTPUT",
+    "PERF_FLAG_FD_CLOEXEC",
+    "PERF_FLAG_FD_OUTPUT",
+    "PERF_FLAG_NONBLOCK",
+    "PERF_FLAG_PID_CGROUP",
+    "PERF_SAMPLE_ADDR",
+    "PERF_SAMPLE_BRANCH_STACK",
+    "PERF_SAMPLE_CALLCHAIN",
+    "PERF_SAMPLE_CPU",
+    "PERF_SAMPLE_DATA_SRC",
+    "PERF_SAMPLE_ID",
+    "PERF_SAMPLE_IDENTIFIER",
+    "PERF_SAMPLE_IP",
+    "PERF_SAMPLE_PERIOD",
+    "PERF_SAMPLE_RAW",
+    "PERF_SAMPLE_READ",
+    "PERF_SAMPLE_REGS_INTR",
+    "PERF_SAMPLE_REGS_USER",
+    "PERF_SAMPLE_STACK_USER",
+    "PERF_SAMPLE_STREAM_ID",
+    "PERF_SAMPLE_TID",
+    "PERF_SAMPLE_TIME",
+    "PERF_SAMPLE_TRANSACTION",
+    "PERF_TYPE_BREAKPOINT",
+    "PERF_TYPE_HARDWARE",
+    "PERF_TYPE_HW_CACHE",
+    "PERF_TYPE_HW_CACHE_MAX",
+    "PERF_TYPE_RAW",
+    "PERF_TYPE_SOFTWARE",
+    "PERF_TYPE_SOFTWARE_MAX",
+    "PERF_TYPE_TRACEPOINT",
+    "Perf",
+    "PerfEvent",
+    "PerfEventAttr",
+    "PerfEventGroup",
+    "PerfEventIOC",
+    "PerfRecordType",
+    "PerfRingBuffer",
+    "PerfSampleRecord",
+    "SIMULATED",
+    "SIMULATION_NOTE",
+    "SUCCESS",
+    "get_global_perf",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

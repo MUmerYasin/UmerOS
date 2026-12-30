@@ -21,14 +21,28 @@ Manages:
 - Other language word lists (french, german, spanish, etc.)
 - Word list lookup and management
 - Character set validation (UTF-8 preferred)
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
+from __future__ import annotations
+
+from core.usr_root import apply_usr_root, usr_path
+
 import os
+import logging
+import shutil
 import re
 from enum import Enum, IntEnum
 from dataclasses import dataclass, field
 from typing import Optional, Dict, List, Any
 from pathlib import Path
+
+from core.capability_gate import gate, CAP_FS_ADMIN
+
+
+log = logging.getLogger("UmerOS.Usr.WordListType")
 
 
 class WordListType(Enum):
@@ -133,7 +147,7 @@ class WordList:
 class DictManager:
     """Manages /usr/share/dict word lists per FHS 3.0."""
 
-    BASE_DIR = Path("/usr/share/dict")
+    BASE_DIR = usr_path("share/dict")
 
     # Default word lists per FHS 3.0
     DEFAULT_WORD_LISTS = {
@@ -174,16 +188,31 @@ class DictManager:
         "malay": WordListType.MALAY,
     }
 
-    def __init__(self):
+    # Runtime /usr root rebasing map (H300).
+    _USR_REL_PATHS = {
+            "BASE_DIR": "share/dict",
+    }
+
+    def __init__(self, usr_root: str | Path | None = None):
+        apply_usr_root(self, self._USR_REL_PATHS, usr_root)
         self._word_lists: Dict[str, WordList] = {}
         self._refresh()
+
+    def bootstrap(self) -> None:
+        """Explicitly provision this manager's /usr directory skeleton.
+    
+        Requires the ``fs.admin`` capability and is never called by
+        ``__init__`` or ``_refresh`` (H297).
+        """
+        gate.require(CAP_FS_ADMIN)
+        self.BASE_DIR.mkdir(parents=True, exist_ok=True)
 
     def _refresh(self):
         """Refresh the word list cache."""
         self._word_lists.clear()
-        self.BASE_DIR.mkdir(parents=True, exist_ok=True)
+        # Read-only refresh: never provision /usr dirs on construction (H297).
 
-        for entry in self.BASE_DIR.iterdir():
+        for entry in (self.BASE_DIR.iterdir() if self.BASE_DIR.is_dir() else ()):
             if entry.is_file() or entry.is_symlink():
                 wl = self._create_word_list(entry)
                 self._word_lists[entry.name] = wl
@@ -274,6 +303,8 @@ class DictManager:
 
     def add_word_list(self, name: str, language: str = "english") -> bool:
         """Add a new word list file."""
+        # Privileged FS mutation -> requires fs.admin (H298/H296 family).
+        gate.require(CAP_FS_ADMIN)
         try:
             wl_type = self.LANGUAGE_MAP.get(language, WordListType.CUSTOM)
             path = self.BASE_DIR / name
@@ -282,22 +313,28 @@ class DictManager:
             wl.language_type = wl_type
             self._word_lists[name] = wl
             return True
-        except Exception:
+        except (OSError, shutil.Error, ValueError) as exc:
+            log.error("Privileged %s failed: %s", "add_word_list", exc)
             return False
 
     def remove_word_list(self, name: str) -> bool:
         """Remove a word list."""
+        # Privileged FS mutation -> requires fs.admin (H298/H296 family).
+        gate.require(CAP_FS_ADMIN)
         try:
             path = self.BASE_DIR / name
             if path.exists():
                 path.unlink()
             self._word_lists.pop(name, None)
             return True
-        except Exception:
+        except (OSError, shutil.Error, ValueError) as exc:
+            log.error("Privileged %s failed: %s", "remove_word_list", exc)
             return False
 
     def add_words(self, name: str, words: List[str]) -> bool:
         """Add words to a word list."""
+        # Privileged FS mutation -> requires fs.admin (H298/H296 family).
+        gate.require(CAP_FS_ADMIN)
         try:
             path = self.BASE_DIR / name
             with open(path, 'a', encoding='utf-8') as f:
@@ -305,7 +342,8 @@ class DictManager:
                     f.write(word.strip() + '\n')
             self._refresh()
             return True
-        except Exception:
+        except (OSError, shutil.Error, ValueError) as exc:
+            log.error("Privileged %s failed: %s", "add_words", exc)
             return False
 
     def get_word_count(self, name: str) -> int:
@@ -356,3 +394,30 @@ class DictManager:
 
 # Singleton instance
 dict_manager = DictManager()
+
+
+__all__ = [
+    "CharacterEncoding",
+    "DictManager",
+    "WordList",
+    "WordListStatus",
+    "WordListType",
+    "dict_manager",
+    "log",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

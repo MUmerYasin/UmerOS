@@ -4,7 +4,7 @@
 /// Manages installation, EULA, partitioning, and rollback.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../widgets/auto_adjust_box.dart';
@@ -207,7 +207,7 @@ class _EulaTab extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           FilledButton.icon(
-            onPressed: () {},
+            onPressed: null,
             icon: const Icon(Icons.check),
             label: const Text('I AGREE'),
           ),
@@ -364,7 +364,7 @@ class _RollbackTab extends StatelessWidget {
           _InfoRow(label: 'Rollback Status', value: 'Ready'),
           const SizedBox(height: 16),
           FilledButton.tonalIcon(
-            onPressed: () {},
+            onPressed: null,
             icon: const Icon(Icons.restore),
             label: const Text('Rollback Installation'),
           ),

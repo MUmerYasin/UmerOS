@@ -4,7 +4,7 @@
 /// Manages boot, filesystem, modules, network, system, mount, and maintenance.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../widgets/auto_adjust_box.dart';
@@ -337,7 +337,7 @@ class _CmdEntry extends StatelessWidget {
         title: Text(name, style: GoogleFonts.firaCode(fontWeight: FontWeight.w600, fontSize: 13)),
         subtitle: Text(description, style: GoogleFonts.inter(fontSize: 12)),
         trailing: FilledButton.tonal(
-          onPressed: () {},
+          onPressed: null,
           child: const Text('Run', style: TextStyle(fontSize: 12)),
         ),
       ),

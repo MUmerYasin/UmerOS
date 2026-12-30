@@ -11,16 +11,30 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+# [SIMULATED] Reference corpus - no real kernel syscalls, ioctls, or privileged OS access (H301).
+
 """
 UmerOS System Calls Module
 ===========================
+Status: SIMULATED / EXPERIMENTAL - reference corpus, in-memory model only.
+        No real kernel syscalls, ioctls, or privileged OS access (H301).
 Kernel system call interfaces for userspace.
 Implements unshare, futex2, restartable sequences, mseal.
 
 Reference: docs.kernel.org/userspace-api/
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+# Machine-readable simulation flag (H301); see docs/reference_corpus.md.
+SIMULATED = True
+SIMULATION_NOTE = (
+    "Reference-corpus model; no real kernel syscalls, ioctls, or "
+    "privileged OS access (H301)."
+)
 
 from dataclasses import dataclass, field
 from enum import IntEnum, auto
@@ -440,3 +454,53 @@ def get_mseal_manager() -> MsealManager:
     if _global_mseal is None:
         _global_mseal = MsealManager()
     return _global_mseal
+
+
+__all__ = [
+    "CloneFlags",
+    "EINVAL",
+    "ENOMEM",
+    "ENOSYS",
+    "EPERM",
+    "ERROR",
+    "Futex2Manager",
+    "FutexEntry",
+    "FutexFlags",
+    "FutexOp",
+    "FutexWaiter",
+    "MemorySeal",
+    "MsealManager",
+    "Namespace",
+    "RseqCS",
+    "RseqCSBase",
+    "RseqFlags",
+    "RseqManager",
+    "RseqThread",
+    "SIMULATED",
+    "SIMULATION_NOTE",
+    "SUCCESS",
+    "SealFlags",
+    "SealOp",
+    "UnshareContext",
+    "UnshareManager",
+    "get_futex_manager",
+    "get_mseal_manager",
+    "get_rseq_manager",
+    "get_unshare_manager",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

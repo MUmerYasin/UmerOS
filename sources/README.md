@@ -15,7 +15,7 @@ The `/sources` subsystem implements the entire reference corpus, standards speci
    - Full signal definitions (Signals 1 to 31: `SIGHUP` through `SIGSYS`).
    - Default actions (`TERM`, `CORE`, `IGN`, `STOP`, `CONT`).
    - Uncatchable signal enforcement (`SIGKILL` and `SIGSTOP`).
-   - Custom handler registration, masking, and inter-process dispatching.
+   - Custom handler registration, masking, and in-process simulated signal dispatch (no cross-process delivery).
 3. **Architecture Glossary (Glossary):**
    - Comprehensive dictionary covering 50+ foundational Linux/Unix concepts (`ARPA`, `BASH`, `core`, `daemon`, `devfs`, `EXT2/3`, `FHS`, `inode`, `initrd`, `IPC`, `mount point`, `PAM`, `PID`, `POSIX`, `procfs`, `runlevel`, `SELinux`, `sticky bit`, `VFS`, `zombie`).
 4. **Kernel Documentation Specifications Parser:**
@@ -34,7 +34,7 @@ The `/sources` subsystem implements the entire reference corpus, standards speci
 | Module | Description |
 |---|---|
 | `bibliography.py` | Bibliography registry, canonical citations, BibTeX / Markdown export. |
-| `signals.py` | Complete System V & POSIX signals (1-31), default actions, handler dispatching. |
+| `signals.py` | System V & POSIX signal catalogue (1-31), default actions, in-process simulated handler dispatch. |
 | `glossary.py` | Linux Filesystem Hierarchy glossary entries, definitions, category search. |
 | `specs_parser.py` | Kernel doc parser for `proc.txt`, `initrd.txt`, and `sysvinit runlevels`. |
 | `source_tree.py` | Source tree provisioning for `/usr/src` and source code search. |

@@ -26,6 +26,9 @@ validation, and management of configuration files in various formats:
   - /usr/etc/resolv.conf    : DNS resolver defaults
   - /usr/etc/hosts          : Host file defaults
   - /usr/etc/sudoers        : Sudo configuration defaults
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
@@ -610,3 +613,36 @@ def get_global_config_files() -> ConfigFilesManager:
     if _global_config_files is None:
         _global_config_files = ConfigFilesManager()
     return _global_config_files
+
+
+__all__ = [
+    "CONFIG_FILE_PATTERNS",
+    "CONFIG_PERMISSIONS",
+    "ConfigEntry",
+    "ConfigFile",
+    "ConfigFilesManager",
+    "ConfigFormat",
+    "ConfigParser",
+    "ConfigSection",
+    "ConfigStatus",
+    "DEFAULT_CONFIG_ROOT",
+    "SENSITIVE_PERMISSIONS",
+    "SecurityLevel",
+    "get_global_config_files",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

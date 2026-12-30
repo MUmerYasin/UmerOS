@@ -2,7 +2,7 @@
 // HarmonyOS NEXT Live Window.
 // Provides a real-time, interactive glanceable status capsule in the top bar.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class LiveTaskInfo {
   final String taskId;

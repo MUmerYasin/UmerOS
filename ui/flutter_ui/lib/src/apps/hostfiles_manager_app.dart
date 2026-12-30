@@ -4,7 +4,7 @@
 /// Manages welcome messages, chat logs, and host configuration.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../widgets/auto_adjust_box.dart';
@@ -147,7 +147,7 @@ class _WelcomeTab extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           FilledButton.tonalIcon(
-            onPressed: () {},
+            onPressed: null,
             icon: const Icon(Icons.edit),
             label: const Text('Edit Welcome Message'),
           ),

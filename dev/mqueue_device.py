@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev/mqueue — POSIX message queue filesystem.
+UmerOS /dev/mqueue — POSIX message queue filesystem.  [TODAY]
 
  /dev/mqueue:
   /dev/mqueue/ — Mount point for mqueuefs, a pseudo-filesystem

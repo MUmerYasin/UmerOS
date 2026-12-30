@@ -18,16 +18,14 @@ UmerOS /sources — Source Tree and Package Source Subsystem
 Manages source code hierarchies (/usr/src), kernel source trees, patches,
 and source package repositories in UmerOS.
 
-Author: UmerOS Project
-License: GPL-3.0 (GNU General Public License Version 3) 
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
 
-import json
 import logging
 import os
-import shutil
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -35,7 +33,28 @@ from typing import Any, Dict, List, Optional
 
 log = logging.getLogger("UmerOS.Sources.SourceTree")
 
-DEFAULT_SRC_ROOT = Path("UmerOS/usr/src") if os.name == "nt" else Path("/usr/src")
+SRC_ROOT_ENV_VAR = "UMEROS_SRC_ROOT"
+
+
+def default_src_root() -> Path:
+    """Resolve the source-tree root at runtime.
+
+    Precedence: the ``UMEROS_SRC_ROOT`` environment variable, then a per-user
+    directory on Windows (``~/.umeros/usr/src``), then ``/usr/src`` on POSIX.
+    Nothing is created on disk until :meth:`SourceTreeManager.bootstrap` is
+    called explicitly.
+    """
+    override = os.environ.get(SRC_ROOT_ENV_VAR)
+    if override:
+        return Path(override).expanduser()
+    if os.name == "nt":
+        return Path.home() / ".umeros" / "usr" / "src"
+    return Path("/usr/src")
+
+
+# Import-time snapshot kept for backwards compatibility; constructors resolve
+# ``default_src_root()`` at call time so environment changes are honoured.
+DEFAULT_SRC_ROOT = default_src_root()
 
 
 @dataclass
@@ -56,9 +75,9 @@ class SourcePackageMeta:
 class SourceTreeManager:
     """Manages the /usr/src source tree hierarchy in UmerOS."""
 
-    def __init__(self, src_root: Path | str = DEFAULT_SRC_ROOT) -> None:
-        self.root = Path(src_root).resolve()
-        self._ensure_root()
+    def __init__(self, src_root: Path | str | None = None) -> None:
+        root = default_src_root() if src_root is None else Path(src_root)
+        self.root = root.expanduser().resolve()
 
     def _ensure_root(self) -> None:
         self.root.mkdir(parents=True, exist_ok=True)

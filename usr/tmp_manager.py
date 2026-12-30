@@ -26,9 +26,14 @@ UmerOS Virtualization:
   with automatic cleanup, size limits, and access control. Each
   application gets its own temporary directory with configurable
   expiration policies.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+from core.usr_root import usr_str
 
 import os
 import time
@@ -41,7 +46,7 @@ from typing import Any, Callable, Dict, List, Optional, Set
 
 # ─── Constants ───────────────────────────────────────────────────────────────
 
-TMP_BASE_PATH = "/usr/tmp"
+TMP_BASE_PATH = usr_str("tmp")
 DEFAULT_MAX_SIZE_MB = 1024
 DEFAULT_FILE_TTL = 3600
 DEFAULT_DIR_TTL = 86400
@@ -555,3 +560,38 @@ def get_global_tmp_manager() -> TmpManager:
         _global_tmp_manager = TmpManager()
         _global_tmp_manager.initialize()
     return _global_tmp_manager
+
+
+__all__ = [
+    "DEFAULT_DIR_TTL",
+    "DEFAULT_FILE_TTL",
+    "DEFAULT_MAX_SIZE_MB",
+    "MAX_TEMP_FILES",
+    "MAX_TEMP_SIZE_MB",
+    "TMP_BASE_PATH",
+    "TmpAccessLevel",
+    "TmpCleanupPolicy",
+    "TmpFile",
+    "TmpFileState",
+    "TmpFileType",
+    "TmpManager",
+    "TmpSnapshot",
+    "TmpWorkspace",
+    "get_global_tmp_manager",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

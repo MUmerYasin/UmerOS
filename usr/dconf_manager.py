@@ -19,8 +19,13 @@ Manages DConf system database:
 - System database locks
 - Default settings
 - Mandatory settings
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 from __future__ import annotations
+from core.usr_root import usr_path, usr_str
+
 from enum import IntEnum
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -62,22 +67,22 @@ class DConfEntry:
         }
 
 
-DCONF_PATH = "/usr/share/dconf"
-DCONF_DB_PATH = "/usr/share/dconf/db"
-DCONF_PROFILE_PATH = "/usr/share/dconf/profile"
+DCONF_PATH = usr_str("share/dconf")
+DCONF_DB_PATH = usr_str("share/dconf/db")
+DCONF_PROFILE_PATH = usr_str("share/dconf/profile")
 
 
 class DConfManager:
     """Manages /usr/share/dconf"""
 
-    def __init__(self):
+    def __init__(self, usr_root: str | Path | None = None):
         self._entries: Dict[str, DConfEntry] = {}
         self._profiles: Dict[str, DConfEntry] = {}
         self._databases: Dict[str, DConfEntry] = {}
         self._locks: Dict[str, DConfEntry] = {}
-        self._dconf_path = Path(DCONF_PATH)
-        self._db_path = Path(DCONF_DB_PATH)
-        self._profile_path = Path(DCONF_PROFILE_PATH)
+        self._dconf_path = usr_path("share/dconf", root=usr_root)
+        self._db_path = usr_path("share/dconf/db", root=usr_root)
+        self._profile_path = usr_path("share/dconf/profile", root=usr_root)
         self._initialized = False
 
     def initialize(self) -> bool:
@@ -254,3 +259,32 @@ def initialize() -> bool:
 
 def refresh() -> bool:
     return get_global_dconf_manager().refresh()
+
+
+__all__ = [
+    "DCONF_DB_PATH",
+    "DCONF_PATH",
+    "DCONF_PROFILE_PATH",
+    "DConfEntry",
+    "DConfEntryType",
+    "DConfManager",
+    "get_global_dconf_manager",
+    "initialize",
+    "refresh",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

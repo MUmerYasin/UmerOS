@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev/full — Write-full device.
+UmerOS /dev/full — Write-full device.  [TODAY]
 
 /dev/full:
   /dev/full — The full device. Reads return null bytes (like /dev/zero).

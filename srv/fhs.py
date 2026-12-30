@@ -46,8 +46,8 @@ FHS Specification Summary:
    - Non-served internal state/libraries belong in /var/lib, NOT in /srv.
    - Executable binaries belong in /usr/bin or /usr/sbin, NOT in /srv.
 
-Author: UmerOS Project
-License: GPL-3.0 (GNU General Public License Version 3) 
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
@@ -60,8 +60,22 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 
-# Default root path for /srv in UmerOS
-DEFAULT_SRV_ROOT = Path("UmerOS/srv") if os.name == "nt" else Path("/srv")
+SRV_ROOT_ENV_VAR = "UMEROS_SRV_ROOT"
+
+
+def default_srv_root() -> Path:
+    """Resolve the /srv root at runtime (env override, per-user Windows path, /srv)."""
+    override = os.environ.get(SRV_ROOT_ENV_VAR)
+    if override:
+        return Path(override).expanduser()
+    if os.name == "nt":
+        return Path.home() / ".umeros" / "srv"
+    return Path("/srv")
+
+
+# Import-time snapshot for backwards compatibility; constructors resolve
+# ``default_srv_root()`` at call time so environment changes are honoured.
+DEFAULT_SRV_ROOT = default_srv_root()
 
 
 class OrganizationScheme(str, enum.Enum):
@@ -132,11 +146,12 @@ class FHSValidator:
     """Validates /srv paths and structures."""
 
     @staticmethod
-    def validate_service_path(path: Path | str, srv_root: Path | str = DEFAULT_SRV_ROOT) -> FHSValidationResult:
+    def validate_service_path(path: Path | str, srv_root: Path | str | None = None) -> FHSValidationResult:
         """
         Validate whether a given path conforms to /srv requirements.
         """
         path = Path(path).resolve()
+        srv_root = default_srv_root() if srv_root is None else srv_root
         srv_root = Path(srv_root).resolve()
         result = FHSValidationResult(is_compliant=True)
 
@@ -191,12 +206,13 @@ class FHSValidator:
         return result
 
     @staticmethod
-    def classify_path(path: Path | str, srv_root: Path | str = DEFAULT_SRV_ROOT) -> Tuple[OrganizationScheme, Optional[str]]:
+    def classify_path(path: Path | str, srv_root: Path | str | None = None) -> Tuple[OrganizationScheme, Optional[str]]:
         """
         Classifies the organization scheme of a given path in /srv.
         Returns (OrganizationScheme, protocol_or_domain_name).
         """
         path = Path(path).resolve()
+        srv_root = default_srv_root() if srv_root is None else srv_root
         srv_root = Path(srv_root).resolve()
         try:
             rel = path.relative_to(srv_root)

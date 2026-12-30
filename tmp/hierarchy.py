@@ -28,24 +28,22 @@ Standard FHS Socket Subdirectories:
 - /tmp/.Test-unix/    (Mode 1777, Testing & Mock Sockets)
 - /tmp/user/<uid>/    (Mode 0700, User-Specific Isolated Runtime)
 
-Author: UmerOS Project
-License: GPL-3.0 (GNU General Public License Version 3)
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
 
 import logging
 import os
-import shutil
 import stat
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List
 
 from .fhs import (
-    DEFAULT_TMP_ROOT,
     PROTECTED_SOCKET_DIRS,
     FHSValidator,
+    default_tmp_root,
 )
 
 log = logging.getLogger("UmerOS.Tmp.Hierarchy")
@@ -57,9 +55,9 @@ class TmpHierarchy:
     for the /tmp filesystem hierarchy.
     """
 
-    def __init__(self, tmp_root: Path | str = DEFAULT_TMP_ROOT) -> None:
-        self.root = Path(tmp_root).resolve()
-        self._ensure_root()
+    def __init__(self, tmp_root: Path | str | None = None) -> None:
+        root = default_tmp_root() if tmp_root is None else Path(tmp_root)
+        self.root = root.expanduser().resolve()
 
     def _ensure_root(self) -> None:
         """Ensures the /tmp root directory exists with 1777 permissions."""

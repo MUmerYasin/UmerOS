@@ -1,7 +1,7 @@
 /// System Vitals Atomic Card — Live mini-charts of CPU%, RAM%, temperature.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'atomic_card_base.dart';
 

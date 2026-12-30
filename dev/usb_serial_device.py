@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev — USB serial devices.
+UmerOS /dev — USB serial devices.  [TODAY]
 
  USB serial device files:
   /dev/ttyUSB0-7  — USB-serial adapters (CP210x, FTDI, Prolific)

@@ -17,21 +17,18 @@ Comprehensive Test Suite for UmerOS /sources Subsystem
 
 Verifies bibliography, System V signals, architecture glossary, kernel docs,
 and source tree management.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
+
+from __future__ import annotations
 
 import json
 import os
 import sys
 import tempfile
 from pathlib import Path
-
-# Add project root and sources folder to sys.path
-_src_dir = Path(__file__).resolve().parent
-_root_dir = _src_dir.parent
-if str(_root_dir) not in sys.path:
-    sys.path.insert(0, str(_root_dir))
-if str(_src_dir) not in sys.path:
-    sys.path.insert(0, str(_src_dir))
 
 
 def test_imports() -> bool:
@@ -294,5 +291,12 @@ def run_all_tests() -> bool:
 
 
 if __name__ == "__main__":
+    # Running this file directly puts ``sources/`` on sys.path[0]; add
+    # only the project root so the package-qualified ``import sources``
+    # resolves.  Importing or pytest-collecting this module must not
+    # mutate sys.path.
+    _root_dir = Path(__file__).resolve().parent.parent
+    if str(_root_dir) not in sys.path:
+        sys.path.insert(0, str(_root_dir))
     success = run_all_tests()
     sys.exit(0 if success else 1)

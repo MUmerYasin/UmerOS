@@ -21,13 +21,27 @@ Manages:
 - tmac file lookup
 - Macro package metadata
 - Integration with groff system
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
+from __future__ import annotations
+
+from core.usr_root import apply_usr_root, usr_path
+
 
 import os
+import logging
+import shutil
 from enum import Enum, IntEnum
 from dataclasses import dataclass, field
 from typing import Optional, Dict, List, Any
 from pathlib import Path
+
+from core.capability_gate import gate, CAP_FS_ADMIN
+
+
+log = logging.getLogger("UmerOS.Usr.TmacPackage")
 
 
 class TmacPackage(Enum):
@@ -80,7 +94,7 @@ class TmacEntry:
 class TmacManager:
     """Manages /usr/share/tmac troff macros per FHS 3.0."""
 
-    BASE_DIR = Path("/usr/share/tmac")
+    BASE_DIR = usr_path("share/tmac")
 
     # Known tmac packages
     PACKAGE_MAP = {
@@ -107,18 +121,33 @@ class TmacManager:
         "tmac.mdoc.doc-nroff", "tmac.p", "tmac.s", "tmac.v",
     }
 
-    def __init__(self):
+    # Runtime /usr root rebasing map (H300).
+    _USR_REL_PATHS = {
+            "BASE_DIR": "share/tmac",
+    }
+
+    def __init__(self, usr_root: str | Path | None = None):
+        apply_usr_root(self, self._USR_REL_PATHS, usr_root)
         self._entries: Dict[str, TmacEntry] = {}
         self._packages: Dict[str, List[str]] = {}
         self._refresh()
+
+    def bootstrap(self) -> None:
+        """Explicitly provision this manager's /usr directory skeleton.
+    
+        Requires the ``fs.admin`` capability and is never called by
+        ``__init__`` or ``_refresh`` (H297).
+        """
+        gate.require(CAP_FS_ADMIN)
+        self.BASE_DIR.mkdir(parents=True, exist_ok=True)
 
     def _refresh(self):
         """Refresh tmac cache."""
         self._entries.clear()
         self._packages.clear()
-        self.BASE_DIR.mkdir(parents=True, exist_ok=True)
+        # Read-only refresh: never provision /usr dirs on construction (H297).
 
-        for entry_path in sorted(self.BASE_DIR.iterdir()):
+        for entry_path in (sorted(self.BASE_DIR.iterdir()) if self.BASE_DIR.is_dir() else []):
             if entry_path.is_file() or entry_path.is_symlink():
                 entry = self._create_entry(entry_path)
                 self._entries[entry.name] = entry
@@ -193,24 +222,30 @@ class TmacManager:
 
     def add_tmac(self, name: str, content: str = "") -> bool:
         """Add a new tmac file."""
+        # Privileged FS mutation -> requires fs.admin (H298/H296 family).
+        gate.require(CAP_FS_ADMIN)
         try:
             path = self.BASE_DIR / name
             with open(path, 'w', encoding='utf-8') as f:
                 f.write(content)
             self._refresh()
             return True
-        except Exception:
+        except (OSError, shutil.Error, ValueError) as exc:
+            log.error("Privileged %s failed: %s", "add_tmac", exc)
             return False
 
     def remove_tmac(self, name: str) -> bool:
         """Remove a tmac file."""
+        # Privileged FS mutation -> requires fs.admin (H298/H296 family).
+        gate.require(CAP_FS_ADMIN)
         try:
             entry = self.get_entry(name)
             if entry and entry.path.exists():
                 entry.path.unlink()
             self._refresh()
             return True
-        except Exception:
+        except (OSError, shutil.Error, ValueError) as exc:
+            log.error("Privileged %s failed: %s", "remove_tmac", exc)
             return False
 
     def get_status(self) -> Dict[str, Any]:
@@ -232,3 +267,29 @@ class TmacManager:
 
 # Singleton instance
 tmac_manager = TmacManager()
+
+
+__all__ = [
+    "TmacEntry",
+    "TmacManager",
+    "TmacPackage",
+    "TmacStatus",
+    "log",
+    "tmac_manager",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

@@ -27,16 +27,14 @@ Usage:
     python -m tmp.cli summary
     python -m tmp.cli bootstrap
 
-Author: UmerOS Project
-License: GPL-3.0 (GNU General Public License Version 3)
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 import sys
-from pathlib import Path
 
 from .manager import TmpManager
 

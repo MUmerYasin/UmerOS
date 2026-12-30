@@ -19,9 +19,14 @@ System color definition files and palettes.
   Filesystem Hierarchy - /usr/share/colors
   /usr/share/colors contains color definition files used by desktop
   environments and applications for consistent color schemes.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+from core.usr_root import usr_str
 
 import re
 from dataclasses import dataclass, field
@@ -32,7 +37,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 # ─── Constants ───────────────────────────────────────────────────────────────
 
-COLORS_PATH = "/usr/share/colors"
+COLORS_PATH = usr_str("share/colors")
 
 COLOR_NAMES = [
     "aliceblue", "antiquewhite", "aqua", "aquamarine", "azure",
@@ -348,3 +353,35 @@ def refresh() -> ColorsManager:
     global _global_colors_manager
     _global_colors_manager = ColorsManager()
     return _global_colors_manager
+
+
+__all__ = [
+    "COLORS_PATH",
+    "COLOR_NAMES",
+    "COLOR_PALETTES",
+    "ColorFormat",
+    "ColorPalette",
+    "ColorProfile",
+    "ColorTheme",
+    "ColorValue",
+    "ColorsManager",
+    "get_global_colors_manager",
+    "initialize",
+    "refresh",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

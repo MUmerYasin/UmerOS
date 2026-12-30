@@ -18,7 +18,7 @@
 /// the rest of the UI.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'animation_tokens.dart';
 
 /// A page route that fades and translates the new page in.

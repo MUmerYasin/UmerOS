@@ -25,8 +25,8 @@ Integrates:
 - Automated backup, snapshot & restore
 - JSON persistence & live directory discovery
 
-Author: UmerOS Project
-License: GPL-3.0 (GNU General Public License Version 3)
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
@@ -42,6 +42,7 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 from .backup import SrvBackupManager
 from .fhs import (
     DEFAULT_SRV_ROOT,
+    default_srv_root,
     STANDARD_PROTOCOL_DIRS,
     FHSValidationResult,
     FHSValidator,
@@ -59,7 +60,19 @@ from .service import (
 
 log = logging.getLogger("UmerOS.Srv.Manager")
 
-DEFAULT_REGISTRY_PATH = Path("UmerOS/srv/registry.json") if os.name == "nt" else Path("/var/lib/umeros/srv-registry.json")
+REGISTRY_ENV_VAR = "UMEROS_SRV_REGISTRY"
+
+
+def default_registry_path(root: Path | str | None = None) -> Path:
+    """Resolve the registry path at runtime: env override, else under the srv root."""
+    override = os.environ.get(REGISTRY_ENV_VAR)
+    if override:
+        return Path(override).expanduser()
+    base = Path(root) if root is not None else default_srv_root()
+    return base / "registry.json"
+
+
+DEFAULT_REGISTRY_PATH = default_registry_path()
 
 
 class SrvManager:
@@ -69,11 +82,13 @@ class SrvManager:
 
     def __init__(
         self,
-        srv_root: Path | str = DEFAULT_SRV_ROOT,
+        srv_root: Path | str | None = None,
         registry_path: Optional[Path | str] = None,
     ) -> None:
-        self.root = Path(srv_root).resolve()
-        self.registry_file = Path(registry_path or (self.root / "registry.json")).resolve()
+        root = default_srv_root() if srv_root is None else Path(srv_root)
+        self.root = root.expanduser().resolve()
+        registry = default_registry_path(self.root) if registry_path is None else Path(registry_path)
+        self.registry_file = registry.expanduser().resolve()
         self.hierarchy = SrvHierarchy(self.root)
         self.backup_manager = SrvBackupManager(
             backup_dir=self.root / ".backups",
@@ -81,7 +96,6 @@ class SrvManager:
         )
         self._services: Dict[str, ServiceRecord] = {}
         self.load_registry()
-        self.auto_discover()
 
     # -------------------------------------------------------------------------
     # Registry & Persistence

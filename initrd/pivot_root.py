@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Umer OS Initrd ``pivot_root`` semantics
+Umer OS Initrd ``pivot_root`` semantics  [TODAY]
 ======================================
 Implementation of the ``pivot_root(new_root, put_old)`` system call in
 the UmerOS initrd runtime.

@@ -58,6 +58,7 @@ loguru>=0.7.0                    # Structured logging
 python-jose[cryptography]>=3.3.0,<4.0.0 # JWT handling
 prometheus-client>=0.20.0        # Metrics for Prometheus
 httpx>=0.27.0,<1.0              # Async HTTP client (used by tls_utils)
+watchdog>=4.0.0,<7.0.0          # Cross-platform FS events for antivirus real-time monitor (H255)
 fastapi>=0.110.0,<1.0           # FastAPI framework
 uvicorn[standard]>=0.30.0,<1.0   # ASGI server
 

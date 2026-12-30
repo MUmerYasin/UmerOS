@@ -14,7 +14,7 @@
 # [REFERENCE-ONLY] Not reachable from main.py — see docs/reference_corpus.md
 
 """
-Umer OS /initrd
+Umer OS /initrd  [TODAY]
 ===============
 A pure-Python implementation of ``/initrd`` (initial RAM disk)
 runtime, builder and tools, tailored to Umer OS.

@@ -19,9 +19,14 @@ Internationalization data and locale definitions.
 Reference: Filesystem Hierarchy - /usr/share/i18n
   /usr/share/i18n contains locale definition files and
   character set definitions used by the C library.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+from core.usr_root import usr_str
 
 import os
 from dataclasses import dataclass, field
@@ -32,11 +37,11 @@ from typing import Any, Dict, List, Optional, Set
 
 # ─── Constants ───────────────────────────────────────────────────────────────
 
-I18N_PATH = "/usr/share/i18n"
+I18N_PATH = usr_str("share/i18n")
 
-CHARMAPS_PATH = "/usr/share/i18n/charmaps"
-LOCALEDATA_PATH = "/usr/share/i18n/locales"
-TRANSLATIONS_PATH = "/usr/share/i18n/translations"
+CHARMAPS_PATH = usr_str("share/i18n/charmaps")
+LOCALEDATA_PATH = usr_str("share/i18n/locales")
+TRANSLATIONS_PATH = usr_str("share/i18n/translations")
 
 CHARMAPS = [
     "UTF-8", "ISO-8859-1", "ISO-8859-2", "ISO-8859-3", "ISO-8859-4",
@@ -271,3 +276,37 @@ def refresh() -> I18nManager:
     global _global_i18n_manager
     _global_i18n_manager = I18nManager()
     return _global_i18n_manager
+
+
+__all__ = [
+    "CHARMAPS",
+    "CHARMAPS_PATH",
+    "CharmapEntry",
+    "CharsetType",
+    "I18N_PATH",
+    "I18nManager",
+    "I18nStatus",
+    "LOCALEDATA_PATH",
+    "LocaleDefinition",
+    "TRANSLATIONS_PATH",
+    "TranslationEntry",
+    "get_global_i18n_manager",
+    "initialize",
+    "refresh",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

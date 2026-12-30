@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:flex_color_scheme/flex_color_scheme.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -7,6 +7,7 @@ import 'context_menu.dart';
 import 'src/core/app_state.dart';
 import 'src/core/theme_provider.dart';
 import 'src/animations/animations.dart';
+import 'src/services/live_task_controller.dart';
 import 'src/services/prefs_service.dart';
 import 'src/services/smart_action_tracker.dart';
 
@@ -41,6 +42,7 @@ class UmerOSApp extends StatelessWidget {
         ChangeNotifierProvider.value(value: themeProvider),
         ChangeNotifierProvider.value(value: appState),
         ChangeNotifierProvider(create: (_) => ClipboardManager()),
+        ChangeNotifierProvider(create: (_) => LiveTaskController()),
         ChangeNotifierProvider(create: (_) => SmartActionTracker()..restore()),
         ChangeNotifierProvider(create: (_) => UmerOSContextMenuController()),
       ],

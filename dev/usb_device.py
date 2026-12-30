@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev/bus/usb — USB device nodes.
+UmerOS /dev/bus/usb — USB device nodes.  [TODAY]
 
 FHS 3.0 /dev/bus/usb:
   /dev/bus/usb/ — USB device directory.

@@ -37,8 +37,8 @@ Security Models:
 4. TFTP / Rsync:
    - boot / shares: 0755 / 0555 (publicly readable network boot images & mirrors)
 
-Author: UmerOS Project
-License: GPL-3.0 (GNU General Public License Version 3)
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
@@ -48,21 +48,14 @@ import os
 import stat
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List
 
 from .fhs import StandardProtocol
 
 # Gate privileged permission changes behind the zero-trust capability
 # bridge. `apply_profile` performs real `os.chmod` across a service tree, so it
 # must require the `fs.perms` capability when a CapabilityManager is wired.
-try:
-    from core.capability_gate import gate, CAP_FS_PERMS
-except Exception:  # pragma: no cover - standalone fallback
-    import sys
-    _proj = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    if _proj not in sys.path:
-        sys.path.insert(0, _proj)
-    from core.capability_gate import gate, CAP_FS_PERMS
+from core.capability_gate import gate, CAP_FS_PERMS
 
 log = logging.getLogger("UmerOS.Srv.Permissions")
 

@@ -20,9 +20,14 @@ Reference: Filesystem Hierarchy - /usr/libexec
   /usr/libexec contains helper programs that are not meant to be
   executed directly by users or scripts. They are called by other
   programs and provide supporting functionality.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+from core.usr_root import usr_str
 
 import os
 from dataclasses import dataclass, field
@@ -34,12 +39,12 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 # ─── Constants ───────────────────────────────────────────────────────────────
 
 LIBEXEC_PATHS = [
-    "/usr/libexec",
-    "/usr/libexec/openssh",
-    "/usr/libexec/ipsec",
-    "/usr/libexec/udev",
-    "/usr/libexec/initscripts",
-    "/usr/libexec/sudo",
+    usr_str("libexec"),
+    usr_str("libexec/openssh"),
+    usr_str("libexec/ipsec"),
+    usr_str("libexec/udev"),
+    usr_str("libexec/initscripts"),
+    usr_str("libexec/sudo"),
 ]
 
 LIBEXEC_CATEGORIES = {
@@ -288,3 +293,33 @@ def refresh() -> LibexecManager:
     global _global_libexec_manager
     _global_libexec_manager = LibexecManager()
     return _global_libexec_manager
+
+
+__all__ = [
+    "LIBEXEC_CATEGORIES",
+    "LIBEXEC_PATHS",
+    "LibexecBinary",
+    "LibexecCategory",
+    "LibexecManager",
+    "LibexecModule",
+    "LibexecStatus",
+    "get_global_libexec_manager",
+    "initialize",
+    "refresh",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

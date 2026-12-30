@@ -15,24 +15,20 @@
 Comprehensive Test Suite for UmerOS /tmp Filesystem Hierarchy System
 =====================================================================
 
-Verifies all components of the /tmp subsystem
+Verifies all components of the /tmp subsystem.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
-import json
+from __future__ import annotations
+
 import os
-import shutil
 import sys
 import tempfile
 import time
 from pathlib import Path
 
-# Add project root and tmp folder to sys.path
-_tmp_dir = Path(__file__).resolve().parent
-_root_dir = _tmp_dir.parent
-if str(_root_dir) not in sys.path:
-    sys.path.insert(0, str(_root_dir))
-if str(_tmp_dir) not in sys.path:
-    sys.path.insert(0, str(_tmp_dir))
 
 
 def test_imports() -> bool:
@@ -344,5 +340,10 @@ def run_all_tests() -> bool:
 
 
 if __name__ == "__main__":
+    # Standalone `python tmp/test_tmp.py` needs the project root on sys.path
+    # so `import tmp` resolves; importing/collecting never mutates sys.path.
+    _root_dir = Path(__file__).resolve().parent.parent
+    if str(_root_dir) not in sys.path:
+        sys.path.insert(0, str(_root_dir))
     success = run_all_tests()
     sys.exit(0 if success else 1)

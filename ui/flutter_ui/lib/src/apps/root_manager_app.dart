@@ -4,7 +4,7 @@
 /// Manages root home, dotfiles, passwd, mail, safety, and shell.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../widgets/auto_adjust_box.dart';

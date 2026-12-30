@@ -5,7 +5,7 @@
 library;
 
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class BlochSphere3D extends StatefulWidget {
   const BlochSphere3D({

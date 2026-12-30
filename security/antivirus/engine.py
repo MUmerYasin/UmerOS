@@ -11,10 +11,14 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Main antivirus engine orchestrating all components."""
+"""Main antivirus engine orchestrating all components.
 
-import asyncio
-import os
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
+"""
+
+from __future__ import annotations
+
 from typing import Callable, List, Optional
 
 from .heuristics import HeuristicAnalyzer
@@ -53,15 +57,25 @@ class AntivirusEngine:
     ) -> tuple[List[ScanReport], ScanStats]:
         return await self.scanner.scan_directory(dir_path, on_progress)
 
-    def quarantine_threat(self, report: ScanReport):
+    def quarantine_threat(self, report: ScanReport, root: Optional[str] = None):
         if report.result == ScanResult.THREAT_FOUND:
+            # The API historically passed a plain string for threat_level
+            # (api_server.handle_quarantine), while the scanner passes the
+            # ThreatLevel enum. Normalize both to the stored string value so a
+            # str payload can never raise AttributeError on `.value`.
+            tl = report.threat_level
+            if isinstance(tl, ThreatLevel):
+                threat_level = tl.value
+            else:
+                threat_level = str(tl) if tl else "medium"
             return self.quarantine.quarantine_file(
                 file_path=report.file_path,
                 threat_name=report.threat_name or "Unknown",
-                threat_level=report.threat_level.value if report.threat_level else "medium",
+                threat_level=threat_level,
                 detection_method=report.detection_method,
                 md5=report.md5,
                 sha256=report.sha256,
+                root=root,
             )
         return None
 
@@ -107,3 +121,36 @@ class AntivirusEngine:
 
     def get_watched_dirs(self) -> list:
         return self.realtime.watched_dirs
+
+
+def _selftest() -> bool:
+    """Exercise AntivirusEngine: EICAR signature hit, clean file, dashboard."""
+    import os
+    import tempfile
+
+    eicar = b"X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            eng = AntivirusEngine(quarantine_dir=os.path.join(tmp, "quarantine"))
+            eicar_path = os.path.join(tmp, "eicar.com")
+            clean_path = os.path.join(tmp, "clean.txt")
+            with open(eicar_path, "wb") as fh:
+                fh.write(eicar)
+            with open(clean_path, "wb") as fh:
+                fh.write(b"just a plain text file\n")
+            report = eng.scan_file(eicar_path)
+            assert report.result == ScanResult.THREAT_FOUND, report.result
+            assert report.threat_name == "EICAR-Test-File", report.threat_name
+            clean = eng.scan_file(clean_path)
+            assert clean.result == ScanResult.CLEAN, clean.result
+            dashboard = eng.get_dashboard()
+            assert dashboard["engine_status"] == "active"
+            for key in ("signatures", "quarantine", "realtime"):
+                assert key in dashboard, key
+        return True
+    except Exception as exc:
+        import traceback
+
+        traceback.print_exc()
+        print(f"security.antivirus.engine _selftest FAILED: {exc}")
+        return False

@@ -12,15 +12,19 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS User Profile Manager
+UmerOS User Profile Manager  [TODAY]
 Per-user shell profile and environment variable management.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
+
+from __future__ import annotations
 
 from pathlib import Path
 from typing import Dict, List, Optional
 from dataclasses import dataclass, field
 import json
-import os
 import re
 import logging
 

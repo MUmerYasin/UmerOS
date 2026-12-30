@@ -12,14 +12,32 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS Home Directories Manager
+UmerOS Home Directories Manager  [TODAY]
 Manages standard XDG and FHS subdirectories in user homes.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
+from __future__ import annotations
+
+try:
+    from ._scan import count_regular_files, directory_size, iter_regular_files
+except ImportError:  # pragma: no cover - standalone / file-path loading
+    import os as _os
+    import sys as _sys
+    _here = _os.path.dirname(_os.path.abspath(__file__))
+    if _here not in _sys.path:
+        _sys.path.insert(0, _here)
+    from _scan import count_regular_files, directory_size, iter_regular_files
+
+import logging
 from pathlib import Path
 from typing import Dict, List, Optional
 from dataclasses import dataclass, field
 import shutil
+
+log = logging.getLogger(__name__)
 
 # [FIX H84] Fail-closed path-traversal containment (CWE-22): every caller-supplied
 # name (username / message id / subdir / filename) is validated as a single safe
@@ -174,6 +192,6 @@ class HomeDirsManager:
         usage = {}
         for item in user_home.iterdir():
             if item.is_dir():
-                total = sum(f.stat().st_size for f in item.rglob('*') if f.is_file())
+                total = directory_size(item)
                 usage[item.name] = total
         return usage

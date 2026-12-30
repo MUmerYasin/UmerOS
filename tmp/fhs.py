@@ -41,22 +41,35 @@ FHS Specification Summary:
    - Symlink/Hardlink attack prevention in world-writable spaces.
    - Secure random filename generation (O_EXCL | O_CREAT with 0600/0700).
 
-Author: UmerOS Project
-License: GPL-3.0 (GNU General Public License Version 3)
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
 
-import enum
 import os
 import stat
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import List, Set
 
 
-# Default root path for /tmp in UmerOS
-DEFAULT_TMP_ROOT = Path("UmerOS/tmp") if os.name == "nt" else Path("/tmp")
+TMP_ROOT_ENV_VAR = "UMEROS_TMP_ROOT"
+
+
+def default_tmp_root() -> Path:
+    """Resolve the /tmp root at runtime (env override, per-user Windows path, /tmp)."""
+    override = os.environ.get(TMP_ROOT_ENV_VAR)
+    if override:
+        return Path(override).expanduser()
+    if os.name == "nt":
+        return Path.home() / ".umeros" / "tmp"
+    return Path("/tmp")
+
+
+# Import-time snapshot for backwards compatibility; callers resolve
+# ``default_tmp_root()`` at call time so environment changes are honoured.
+DEFAULT_TMP_ROOT = default_tmp_root()
 
 # Standard UNIX socket & system subdirectories reserved in /tmp
 PROTECTED_SOCKET_DIRS: Set[str] = {
@@ -103,11 +116,12 @@ class FHSValidator:
     """Validates /tmp files and directories against standards."""
 
     @staticmethod
-    def validate_tmp_root(tmp_root: Path | str = DEFAULT_TMP_ROOT) -> FHSValidationResult:
+    def validate_tmp_root(tmp_root: Path | str | None = None) -> FHSValidationResult:
         """
         Validates the root /tmp directory attributes.
         """
-        tmp_root = Path(tmp_root).resolve()
+        root = default_tmp_root() if tmp_root is None else Path(tmp_root)
+        tmp_root = root.expanduser().resolve()
         result = FHSValidationResult(is_compliant=True)
 
         if not tmp_root.exists():

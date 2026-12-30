@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Umer OS Initrd CPIO
+Umer OS Initrd CPIO  [TODAY]
 ===================
 Read and write **CPIO "newc"** archives, the format used by every
 modern initramfs.

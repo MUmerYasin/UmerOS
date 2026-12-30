@@ -27,8 +27,8 @@ source_tree  - SourceTreeManager, /usr/src kernel source hierarchy
 manager      - SourcesManager (master unified query & controller)
 cli          - sources_ctl command line utility
 
-Author: UmerOS Project
-License: GPL-3.0 (GNU General Public License Version 3) 
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
@@ -61,8 +61,10 @@ from .specs_parser import (
 )
 from .source_tree import (
     DEFAULT_SRC_ROOT,
+    SRC_ROOT_ENV_VAR,
     SourcePackageMeta,
     SourceTreeManager,
+    default_src_root,
 )
 from .manager import (
     SourcesManager,
@@ -92,6 +94,8 @@ __all__ = [
     "KernelDocsRegistry",
     # Source Tree
     "DEFAULT_SRC_ROOT",
+    "SRC_ROOT_ENV_VAR",
+    "default_src_root",
     "SourcePackageMeta",
     "SourceTreeManager",
     # Manager

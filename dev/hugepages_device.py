@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev/hugepages* — Huge page directories.
+UmerOS /dev/hugepages* — Huge page directories.  [TODAY]
 
 /dev/hugepages:
   /dev/hugepages/          — Default hugepage pool (2MB pages on x86_64)

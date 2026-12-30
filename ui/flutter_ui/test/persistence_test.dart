@@ -3,7 +3,7 @@
 // Verifies that ThemeProvider and AppState restore what they persist,
 // and that storage failures degrade to defaults instead of crashing.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_ui/src/core/app_state.dart';
 import 'package:flutter_ui/src/core/theme_provider.dart';

@@ -11,16 +11,30 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+# [SIMULATED] Reference corpus - no real kernel syscalls, ioctls, or privileged OS access (H301).
+
 """
 UmerOS io_uring Module
 =======================
+Status: SIMULATED / EXPERIMENTAL - reference corpus, in-memory model only.
+        No real kernel syscalls, ioctls, or privileged OS access (H301).
 Kernel io_uring async I/O interface.
 Implements submission/completion rings, SQE/CQE processing.
 
 Reference: docs.kernel.org/userspace-api/io_uring.html
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+# Machine-readable simulation flag (H301); see docs/reference_corpus.md.
+SIMULATED = True
+SIMULATION_NOTE = (
+    "Reference-corpus model; no real kernel syscalls, ioctls, or "
+    "privileged OS access (H301)."
+)
 
 from dataclasses import dataclass, field
 from enum import IntEnum, auto
@@ -492,3 +506,50 @@ def io_uring_submit(ring_fd: int, opcode: int, fd: int = -1, addr: int = 0, len:
 
 def io_uring_wait(ring_fd: int, count: int = 1) -> List[IOCQE]:
     return get_io_uring_manager().wait(ring_fd, count)
+
+
+__all__ = [
+    "CompletionRing",
+    "EAGAIN",
+    "EBADF",
+    "EINTR",
+    "EINVAL",
+    "ENOENT",
+    "ENOMEM",
+    "ERROR",
+    "IOBuffer",
+    "IOCQE",
+    "IOFileRegistration",
+    "IOSQE",
+    "IOUringCQFlags",
+    "IOUringContext",
+    "IOUringManager",
+    "IOUringOp",
+    "IOUringParams",
+    "IOUringSQEFlags",
+    "IOUringSetupFlags",
+    "SIMULATED",
+    "SIMULATION_NOTE",
+    "SUCCESS",
+    "SubmissionRing",
+    "get_io_uring_manager",
+    "io_uring_setup",
+    "io_uring_submit",
+    "io_uring_wait",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev — Miscellaneous system control devices.
+UmerOS /dev — Miscellaneous system control devices.  [TODAY]
 
 Misc system device files:
   /dev/btrfs-control — Btrfs filesystem control (major 10, minor 234)

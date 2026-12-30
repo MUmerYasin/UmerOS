@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev/random, /dev/urandom — Entropy devices.
+UmerOS /dev/random, /dev/urandom — Entropy devices.  [TODAY]
 
 FHS 3.0 /dev/random:
   /dev/random   — Entropy pool; blocks when entropy is low.

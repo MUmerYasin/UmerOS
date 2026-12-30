@@ -2,7 +2,7 @@
 // NEXT Atomic Services (Meta-Services).
 // Provides lightweight, interactive, glassmorphic cards for the desktop canvas.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 enum AtomicCardSize {
   small, // 160x160 (1x1)

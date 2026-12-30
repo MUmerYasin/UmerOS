@@ -26,9 +26,14 @@ UmerOS Virtualization:
   including classic text adventures, puzzles, trivia, and
   strategy games that demonstrate UmerOS capabilities while
   providing entertainment.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+from core.usr_root import usr_str
 
 import random
 import time
@@ -39,7 +44,7 @@ from typing import Any, Callable, Dict, List, Optional, Set
 
 # ─── Constants ───────────────────────────────────────────────────────────────
 
-GAMES_PATH = "/usr/games"
+GAMES_PATH = usr_str("games")
 
 # Game categories
 GAME_CATEGORIES = {
@@ -598,3 +603,36 @@ def get_global_games_manager() -> GamesManager:
         _global_games_manager = GamesManager()
         _global_games_manager.initialize()
     return _global_games_manager
+
+
+__all__ = [
+    "DEFAULT_GAMES",
+    "Difficulty",
+    "GAMES_PATH",
+    "GAME_CATEGORIES",
+    "GameCategory",
+    "GameInfo",
+    "GameSession",
+    "GameState",
+    "GameStats",
+    "GamesManager",
+    "HighScore",
+    "Leaderboard",
+    "get_global_games_manager",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

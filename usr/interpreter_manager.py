@@ -23,7 +23,14 @@ Manages:
 - wish interpreter symlink
 - expect interpreter symlink
 - Other scripting language interpreters
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
+
+from __future__ import annotations
+
+from core.usr_root import apply_usr_root, usr_path
 
 import os
 from enum import Enum, IntEnum
@@ -91,7 +98,7 @@ class InterpreterManager:
     tclsh, wish, and expect.
     """
 
-    BASE_DIR = Path("/usr/bin")
+    BASE_DIR = usr_path("bin")
 
     # FHS 3.0 required interpreter symlinks
     REQUIRED_INTERPRETERS = {
@@ -127,7 +134,13 @@ class InterpreterManager:
         "zsh": InterpreterType.ZSH,
     }
 
-    def __init__(self):
+    # Runtime /usr root rebasing map (H300).
+    _USR_REL_PATHS = {
+            "BASE_DIR": "bin",
+    }
+
+    def __init__(self, usr_root: str | Path | None = None):
+        apply_usr_root(self, self._USR_REL_PATHS, usr_root)
         self._entries: Dict[str, InterpreterEntry] = {}
         self._types: Dict[str, List[str]] = {}
         self._refresh()
@@ -266,3 +279,28 @@ class InterpreterManager:
 
 # Singleton instance
 interpreter_manager = InterpreterManager()
+
+
+__all__ = [
+    "InterpreterEntry",
+    "InterpreterManager",
+    "InterpreterStatus",
+    "InterpreterType",
+    "interpreter_manager",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

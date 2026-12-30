@@ -18,25 +18,87 @@ UmerOS /srv — Protocol-Specific Service Handlers
 Provides protocol-specific logic, directory management, and test servers
 for services hosted under /srv (WWW, FTP, Git, Rsync, TFTP, Samba/NFS).
 
-Author: UmerOS Project
-License: GPL-3.0 (GNU General Public License Version 3)
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
 
+import html
 import http.server
+import ipaddress
 import logging
 import os
+import re
 import socketserver
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from .fhs import StandardProtocol
 from .service import ServiceConfig, ServiceRecord
 
 log = logging.getLogger("UmerOS.Srv.Protocols")
+
+_CONFIG_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+_HOSTNAME_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,253}[A-Za-z0-9])?$")
+_NFS_OPTIONS = frozenset(
+    {
+        "rw", "ro", "sync", "async", "secure", "insecure",
+        "root_squash", "no_root_squash", "no_subtree_check",
+    }
+)
+
+
+def _validate_config_name(value: str, label: str) -> str:
+    """Reject section names that could escape their config section or path."""
+    if (
+        not isinstance(value, str)
+        or not _CONFIG_NAME_RE.fullmatch(value)
+        or ".." in value
+    ):
+        raise ValueError(f"Unsafe {label}: {value!r}")
+    return value
+
+
+def _validate_config_text(value: str, label: str) -> str:
+    """Reject control characters and Samba/rsync metacharacters in comments."""
+    if not isinstance(value, str) or not value or len(value) > 200:
+        raise ValueError(f"Unsafe {label}: {value!r}")
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F or ch in "\\[]%" for ch in value):
+        raise ValueError(f"Unsafe {label}: {value!r}")
+    return value
+
+
+def _validate_nfs_client(value: str) -> str:
+    """Allow only '*', an IP address/network, or a simple hostname."""
+    if value == "*":
+        return value
+    if not isinstance(value, str) or not value or len(value) > 255:
+        raise ValueError(f"Unsafe NFS client: {value!r}")
+    if "/" in value:
+        try:
+            ipaddress.ip_network(value, strict=False)
+            return value
+        except ValueError as exc:
+            raise ValueError(f"Unsafe NFS client: {value!r}") from exc
+    try:
+        ipaddress.ip_address(value)
+        return value
+    except ValueError:
+        pass
+    if _HOSTNAME_RE.fullmatch(value) and ".." not in value:
+        return value
+    raise ValueError(f"Unsafe NFS client: {value!r}")
+
+
+def _validate_nfs_options(options: str) -> str:
+    """Allow only known NFS export option tokens."""
+    tokens = options.split(",") if isinstance(options, str) else []
+    if not tokens or any(token not in _NFS_OPTIONS for token in tokens):
+        raise ValueError(f"Unsafe NFS options: {options!r}")
+    return options
 
 
 class WWWServiceHandler:
@@ -51,6 +113,7 @@ class WWWServiceHandler:
         """
         Creates a virtual host document root inside the service tree.
         """
+        _validate_config_name(vhost_domain, "vhost domain")
         base = Path(base_dir).resolve()
         vhost_dir = base / "vhosts" / vhost_domain
         doc_root = vhost_dir / document_root_name
@@ -63,7 +126,7 @@ class WWWServiceHandler:
         index_file = doc_root / "index.html"
         if not index_file.exists():
             index_file.write_text(
-                f"<!DOCTYPE html>\n<html><body><h1>{vhost_domain}</h1><p>Served from UmerOS /srv</p></body></html>",
+                f"<!DOCTYPE html>\n<html><body><h1>{html.escape(vhost_domain)}</h1><p>Served from UmerOS /srv</p></body></html>",
                 encoding="utf-8",
             )
 
@@ -75,11 +138,31 @@ class WWWServiceHandler:
         }
 
     @staticmethod
-    def start_test_server(doc_root: Path | str, port: int = 8080) -> Tuple[threading.Thread, socketserver.TCPServer]:
+    def start_test_server(
+        doc_root: Path | str,
+        port: int = 8080,
+        *,
+        allow_unauthenticated: bool = False,
+    ) -> Tuple[threading.Thread, socketserver.TCPServer]:
         """
-        Starts a background HTTP test server serving files from the document root.
+        Start a loopback-only test HTTP server serving ``doc_root``.
+
+        There is NO authentication: any local client can read any file
+        under ``doc_root``.  Callers must opt in explicitly with
+        ``allow_unauthenticated=True``; the choice is logged as a warning.
         """
+        if allow_unauthenticated is not True:
+            raise PermissionError(
+                'Refusing to start the unauthenticated test HTTP server; '
+                'pass allow_unauthenticated=True explicitly.'
+            )
         doc_root_str = str(Path(doc_root).resolve())
+        log.warning(
+            "Starting UNAUTHENTICATED test HTTP server on 127.0.0.1:%s "
+            "serving %s - any local client can read these files",
+            port,
+            doc_root_str,
+        )
 
         class CustomHandler(http.server.SimpleHTTPRequestHandler):
             def __init__(self, *args, **kwargs):
@@ -124,6 +207,7 @@ class GitServiceHandler:
         """
         Creates a bare repository directory structure under /srv/git/repositories/<repo_name>.git
         """
+        _validate_config_name(repo_name, "repository name")
         base = Path(base_dir).resolve()
         repos_dir = base / "repositories"
         repos_dir.mkdir(parents=True, exist_ok=True)
@@ -169,6 +253,8 @@ class RsyncServiceHandler:
 
     @staticmethod
     def generate_rsyncd_conf(base_dir: Path | str, module_name: str, comment: str = "UmerOS Rsync Share") -> str:
+        _validate_config_name(module_name, "rsync module name")
+        _validate_config_text(comment, "rsync comment")
         base = Path(base_dir).resolve()
         shares_dir = base / "shares" / module_name
         shares_dir.mkdir(parents=True, exist_ok=True)
@@ -222,11 +308,15 @@ class SambaNfsServiceHandler:
 
     @staticmethod
     def generate_nfs_export_line(share_path: Path | str, client: str = "*", options: str = "rw,sync,no_subtree_check") -> str:
+        _validate_nfs_client(client)
+        _validate_nfs_options(options)
         p = Path(share_path).resolve()
         return f"{p} {client}({options})\n"
 
     @staticmethod
     def generate_samba_share_section(share_name: str, share_path: Path | str, comment: str = "UmerOS Samba Share") -> str:
+        _validate_config_name(share_name, "Samba share name")
+        _validate_config_text(comment, "Samba comment")
         p = Path(share_path).resolve()
         return (
             f"[{share_name}]\n"

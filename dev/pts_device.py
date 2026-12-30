@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev/pts — Pseudo-terminal slave devices.
+UmerOS /dev/pts — Pseudo-terminal slave devices.  [TODAY]
 
 FHS 3.0 /dev/pts:
   /dev/pts/0, /dev/pts/1, ...  — Pseudo-terminal slave nodes.

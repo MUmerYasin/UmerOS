@@ -4,7 +4,7 @@
 /// Manages build scripts, signing, and artifacts.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class BuildManagerApp extends StatefulWidget {
@@ -194,7 +194,7 @@ class _SigningTab extends StatelessWidget {
           _InfoRow(label: 'Unsigned Artifacts', value: '0'),
           const SizedBox(height: 16),
           FilledButton.tonalIcon(
-            onPressed: () {},
+            onPressed: null,
             icon: const Icon(Icons.verified_user),
             label: const Text('Sign All Artifacts'),
           ),

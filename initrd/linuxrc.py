@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Umer OS Initrd /linuxrc (a.k.a. /init)
+Umer OS Initrd /linuxrc (a.k.a. /init)  [TODAY]
 ======================================
 The PID 1 program that runs *inside* the initrd.  Maps one-to-one to
 the eight phases of the ``/initrd`` reference.

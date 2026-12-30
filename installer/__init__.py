@@ -22,7 +22,10 @@
 # [REFERENCE-ONLY] Not reachable from main.py — see docs/reference_corpus.md
 
 """
-UmerOS /installer — Deployment / installation surface.
+UmerOS /installer — Deployment / installation surface.  [TODAY]
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations

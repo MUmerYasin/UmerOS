@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Umer OS Initrd Scenarios
+Umer OS Initrd Scenarios  [TODAY]
 ========================
 The four "usage scenarios" from the ``/initrd`` reference, plus a
 fifth one (``per_machine``) that maps directly to the second

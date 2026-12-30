@@ -28,6 +28,9 @@ that are not managed by the system package manager. Per FHS:
 
 This module manages discovery, installation tracking, and versioning
 of locally installed software.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
@@ -717,3 +720,38 @@ def get_global_local_software() -> LocalSoftwareManager:
     if _global_local_software is None:
         _global_local_software = LocalSoftwareManager()
     return _global_local_software
+
+
+__all__ = [
+    "BinaryType",
+    "InstallRecord",
+    "InstalledBinary",
+    "InstalledLibrary",
+    "LIB_QUAL_DIRS",
+    "LOCAL_BASE_PATH",
+    "LOCAL_SUBDIRS",
+    "LibQualEntry",
+    "LocalSoftwareManager",
+    "SHARE_COLOR_DIRS",
+    "ShareColorEntry",
+    "SoftwarePackage",
+    "SoftwareStatus",
+    "SourceTree",
+    "get_global_local_software",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev/input — Input device subsystem.
+UmerOS /dev/input — Input device subsystem.  [TODAY]
 
 FHS 3.0 /dev/input:
   /dev/input/eventN  — Input event device (evdev)

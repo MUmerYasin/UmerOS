@@ -11,9 +11,13 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+# [SIMULATED] Reference corpus - no real kernel syscalls, ioctls, or privileged OS access (H301).
+
 """
 UmerOS X11 Window System (/usr/X11R6)
 ======================================
+Status: SIMULATED / EXPERIMENTAL - reference corpus, in-memory model only.
+        No real kernel syscalls, ioctls, or privileged OS access (H301).
 X11/X.Org display server and window management.
 
 Reference: Filesystem Hierarchy - /usr/X11R6
@@ -25,9 +29,21 @@ UmerOS Virtualization:
   /usr/X11R6 serves as the display server management root,
   providing windowing, display protocols, and GUI application
   support for the UmerOS desktop environment.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+# Machine-readable simulation flag (H301); see docs/reference_corpus.md.
+SIMULATED = True
+SIMULATION_NOTE = (
+    "Reference-corpus model; no real kernel syscalls, ioctls, or "
+    "privileged OS access (H301)."
+)
+
+from core.usr_root import usr_str
 
 from dataclasses import dataclass, field
 from enum import IntEnum
@@ -38,11 +54,11 @@ from typing import Any, Dict, List, Optional, Set
 # ─── Constants ───────────────────────────────────────────────────────────────
 
 X11_PATHS = {
-    "bin": "/usr/X11R6/bin",
-    "lib": "/usr/X11R6/lib",
-    "include": "/usr/X11R6/include",
-    "share": "/usr/X11R6/share",
-    "man": "/usr/X11R6/man",
+    "bin": usr_str("X11R6/bin"),
+    "lib": usr_str("X11R6/lib"),
+    "include": usr_str("X11R6/include"),
+    "share": usr_str("X11R6/share"),
+    "man": usr_str("X11R6/man"),
 }
 
 X11_PROTOCOLS = {
@@ -660,3 +676,40 @@ def get_global_x11_manager() -> X11Manager:
         _global_x11_manager = X11Manager()
         _global_x11_manager.initialize()
     return _global_x11_manager
+
+
+__all__ = [
+    "SIMULATED",
+    "SIMULATION_NOTE",
+    "X11Component",
+    "X11Display",
+    "X11Event",
+    "X11Font",
+    "X11InputDevice",
+    "X11Manager",
+    "X11Screen",
+    "X11Window",
+    "X11WindowState",
+    "X11WindowStateSnapshot",
+    "X11WindowType",
+    "X11_EVENTS",
+    "X11_PATHS",
+    "X11_PROTOCOLS",
+    "get_global_x11_manager",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

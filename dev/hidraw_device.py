@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev — HID raw devices.
+UmerOS /dev — HID raw devices.  [TODAY]
 
 HID raw device files:
   /dev/hidraw0-15 — Raw HID access (gamepads, keyboards, special devices)

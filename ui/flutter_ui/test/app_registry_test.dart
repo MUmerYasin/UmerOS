@@ -18,6 +18,12 @@ void main() {
       expect(ids.toSet().length, ids.length, reason: 'duplicate ids: $ids');
     });
 
+    test('every app title is unique', () {
+      final titles = AppRegistry.apps.map((a) => a.title).toList();
+      expect(titles.toSet().length, titles.length,
+          reason: 'duplicate titles found in AppRegistry');
+    });
+
     test('every app has a plain-language title and description', () {
       for (final app in AppRegistry.apps) {
         expect(app.title.trim().isNotEmpty, isTrue,

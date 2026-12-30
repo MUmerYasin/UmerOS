@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev I/O subsystems — usbmon tracing, IIO sensor buffers,
+UmerOS /dev I/O subsystems — usbmon tracing, IIO sensor buffers,  [TODAY]
 modern loop-device configuration and multi-queue TUN.
 
   UsbmonTracer   /dev/usbmon0 binary-API model (64-byte header, S/C/E

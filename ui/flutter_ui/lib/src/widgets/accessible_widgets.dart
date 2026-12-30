@@ -5,7 +5,7 @@
 /// Based on Nielsen's 10 Heuristics and WCAG 2.2 guidelines.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 /// An accessible card with Semantics label for screen readers.

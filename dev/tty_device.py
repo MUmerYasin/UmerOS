@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev/tty, /dev/console, /dev/ttyN — Terminal devices.
+UmerOS /dev/tty, /dev/console, /dev/ttyN — Terminal devices.  [TODAY]
 
 FHS 3.0 /dev/tty:
   /dev/tty    — Controlling terminal of current process

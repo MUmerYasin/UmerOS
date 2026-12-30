@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS MAKEDEV — Device node creation script.
+UmerOS MAKEDEV — Device node creation script.  [TODAY]
 
 /dev:
   /dev/MAKEDEV — Shell script for creating device nodes manually.

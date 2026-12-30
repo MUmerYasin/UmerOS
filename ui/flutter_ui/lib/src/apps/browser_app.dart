@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter_windows/webview_flutter_windows.dart';
 
 class BrowserApp extends StatefulWidget {
@@ -398,12 +398,12 @@ class _NavigationBar extends StatelessWidget {
                       ),
                     ),
                   ),
-                  GestureDetector(
-                    onTap: () {},
+                  Tooltip(
+                    message: 'Bookmarks editing not yet wired',
                     child: Icon(
                       Icons.bookmark_border,
                       size: 16,
-                      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5),
+                      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.35),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -573,7 +573,7 @@ class _SpeedDialSidebar extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.all(8),
             child: OutlinedButton.icon(
-              onPressed: () {},
+              onPressed: null,
               icon: const Icon(Icons.add, size: 14),
               label: const Text('Add Bookmark', style: TextStyle(fontSize: 12)),
               style: OutlinedButton.styleFrom(

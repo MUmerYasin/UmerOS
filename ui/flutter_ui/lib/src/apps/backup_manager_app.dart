@@ -4,7 +4,7 @@
 /// Covers all backup modules.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class BackupManagerApp extends StatefulWidget {
@@ -140,7 +140,7 @@ class _SnapshotsTab extends StatelessWidget {
           _SnapshotEntry(name: 'snapshot-2026-10-28', level: 'Incremental', date: '2026-10-28 02:00:00', size: '64 MB', status: 'OK', color: Colors.green),
           const SizedBox(height: 16),
           FilledButton.tonalIcon(
-            onPressed: () {},
+            onPressed: null,
             icon: const Icon(Icons.camera),
             label: const Text('Create Snapshot'),
           ),
@@ -206,7 +206,7 @@ class _RestoreTab extends StatelessWidget {
           _InfoRow(label: 'Restore Status', value: 'Ready'),
           const SizedBox(height: 16),
           FilledButton.tonalIcon(
-            onPressed: () {},
+            onPressed: null,
             icon: const Icon(Icons.restore),
             label: const Text('Restore from Snapshot'),
           ),
@@ -253,7 +253,7 @@ class _FactoryResetTab extends StatelessWidget {
           _InfoRow(label: 'Preserve Config', value: 'No'),
           const SizedBox(height: 16),
           FilledButton.tonalIcon(
-            onPressed: () {},
+            onPressed: null,
             icon: const Icon(Icons.restart_alt),
             label: const Text('Factory Reset'),
             style: FilledButton.styleFrom(backgroundColor: Colors.red),

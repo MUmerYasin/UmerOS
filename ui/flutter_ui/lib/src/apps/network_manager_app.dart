@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../widgets/auto_adjust_box.dart';
 
@@ -323,7 +323,7 @@ class _NetworkManagerAppState extends State<NetworkManagerApp>
               ),
               const Spacer(),
               IconButton(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.add_circle_outline),
                 tooltip: 'Add Rule',
               ),
@@ -415,7 +415,7 @@ class _NetworkManagerAppState extends State<NetworkManagerApp>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   IconButton(
-                    onPressed: () {},
+                    onPressed: null,
                     icon: Icon(Icons.settings, color: colorScheme.onSurface.withValues(alpha: 0.6)),
                     tooltip: 'Configure',
                   ),

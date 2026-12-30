@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev/shm — POSIX shared memory.
+UmerOS /dev/shm — POSIX shared memory.  [TODAY]
 
 FHS 3.0 /dev/shm:
   /dev/shm/ — Directory for POSIX shared memory objects.

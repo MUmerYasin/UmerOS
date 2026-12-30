@@ -18,13 +18,14 @@ UmerOS /sources — Master Sources, Specifications & Standards Manager
 Central coordinator for bibliography, System V signals,
 architecture glossary, kernel documentation specifications, and source tree management.
 
-Author: UmerOS Project
-License: GPL-3.0 (GNU General Public License Version 3) 
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .bibliography import BibliographyRegistry, SourceCategory, SourceReference
@@ -39,12 +40,12 @@ log = logging.getLogger("UmerOS.Sources.Manager")
 class SourcesManager:
     """Master manager for Filesystem Hierarchy sources, signals, and specs."""
 
-    def __init__(self) -> None:
+    def __init__(self, src_root: Path | str | None = None) -> None:
         self.bibliography = BibliographyRegistry()
         self.signals = SignalDispatcher()
         self.glossary = GlossaryRegistry()
         self.kernel_docs = KernelDocsRegistry()
-        self.source_tree = SourceTreeManager()
+        self.source_tree = SourceTreeManager(src_root=src_root)
 
     def search_all(self, query: str) -> Dict[str, Any]:
         """

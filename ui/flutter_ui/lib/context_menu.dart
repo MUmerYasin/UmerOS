@@ -29,7 +29,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -317,25 +317,29 @@ class ContextMenuBuilder {
           id: 'new_file',
           label: 'Text &Document',
           icon: Icons.description_rounded,
-          onTap: () {}, // Placeholder
+          isEnabled: false,
+          tooltip: 'Create file is not yet connected',
         ),
         ContextMenuAction(
           id: 'new_rich_text',
           label: 'Rich Text &Document',
           icon: Icons.article_rounded,
-          onTap: () {},
+          isEnabled: false,
+          tooltip: 'Create rich text document is not yet connected',
         ),
         ContextMenuAction(
           id: 'new_spreadsheet',
           label: 'Spread sheet',
           icon: Icons.table_chart_rounded,
-          onTap: () {},
+          isEnabled: false,
+          tooltip: 'Create spreadsheet is not yet connected',
         ),
         ContextMenuAction(
           id: 'new_presentation',
           label: 'Presentation',
           icon: Icons.slideshow_rounded,
-          onTap: () {},
+          isEnabled: false,
+          tooltip: 'Create presentation is not yet connected',
         ),
       ],
     ));
@@ -431,7 +435,8 @@ class ContextMenuBuilder {
           icon: Icons.visibility_rounded,
           isCheckable: true,
           isChecked: false,
-          onTap: () {}, // Toggle hidden files
+          isEnabled: false,
+          tooltip: 'Hidden file toggle is not yet connected',
         ),
         ContextMenuAction(
           id: 'compact_view',
@@ -439,7 +444,8 @@ class ContextMenuBuilder {
           icon: Icons.view_compact_rounded,
           isCheckable: true,
           isChecked: false,
-          onTap: () {},
+          isEnabled: false,
+          tooltip: 'Compact view toggle is not yet connected',
         ),
       ],
     ));
@@ -460,7 +466,8 @@ class ContextMenuBuilder {
           label: '&Redo',
           icon: Icons.redo_rounded,
           shortcut: 'Ctrl+Y',
-          onTap: () {},
+          isEnabled: false,
+          tooltip: 'Redo is not yet connected',
         ),
       ],
     ));
@@ -745,7 +752,7 @@ class ContextMenuBuilder {
       categories.add(ContextMenuCategory(
         header: 'Move to',
         actions: recentFolders
-            .map((a) => a.copyWith(onTap: () {}))
+            .map((a) => a.copyWith(isEnabled: false, tooltip: 'Move is not yet connected'))
             .toList()
           ..addAll([
             const ContextMenuAction(id: '_sep_move', label: '', isSeparator: true),
@@ -753,7 +760,8 @@ class ContextMenuBuilder {
               id: 'choose_folder',
               label: 'Choose &folder...',
               icon: Icons.folder_open_rounded,
-              onTap: () {},
+              isEnabled: false,
+              tooltip: 'Move to folder is not yet connected',
             ),
           ]),
       ));
@@ -761,7 +769,7 @@ class ContextMenuBuilder {
       categories.add(ContextMenuCategory(
         header: 'Copy to',
         actions: recentFolders
-            .map((a) => a.copyWith(onTap: () {}))
+            .map((a) => a.copyWith(isEnabled: false, tooltip: 'Copy is not yet connected'))
             .toList()
           ..addAll([
             const ContextMenuAction(id: '_sep_copy', label: '', isSeparator: true),
@@ -769,7 +777,8 @@ class ContextMenuBuilder {
               id: 'choose_folder_copy',
               label: 'Choose &folder...',
               icon: Icons.folder_open_rounded,
-              onTap: () {},
+              isEnabled: false,
+              tooltip: 'Copy to folder is not yet connected',
             ),
           ]),
       ));
@@ -878,7 +887,8 @@ class ContextMenuBuilder {
           id: 'new_file',
           label: 'Text &Document',
           icon: Icons.description_rounded,
-          onTap: () {},
+          isEnabled: false,
+          tooltip: 'Create file is not yet connected',
         ),
       ],
     ));

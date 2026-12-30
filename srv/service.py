@@ -18,18 +18,16 @@ UmerOS /srv — Service Models and Data Structures
 Defines the data models, configurations, and lifecycle structures for
 services hosted within the /srv filesystem hierarchy.
 
-Author: UmerOS Project
-License: GPL-3.0 (GNU General Public License Version 3)
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
 
 import enum
-import json
 import time
 from dataclasses import asdict, dataclass, field
-from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from .fhs import OrganizationScheme, StandardProtocol
 

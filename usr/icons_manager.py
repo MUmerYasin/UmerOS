@@ -19,9 +19,14 @@ System icons and icon themes.
 Reference: Filesystem Hierarchy - /usr/share/icons
   /usr/share/icons contains system icon themes and cursors.
   Icons are organized by theme, size, and category.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+from core.usr_root import usr_str
 
 import os
 from dataclasses import dataclass, field
@@ -32,7 +37,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 # ─── Constants ───────────────────────────────────────────────────────────────
 
-ICONS_PATH = "/usr/share/icons"
+ICONS_PATH = usr_str("share/icons")
 
 ICON_CATEGORIES = {
     "ACTIONS": "Action icons (edit, save, copy, etc.)",
@@ -287,3 +292,37 @@ def refresh() -> IconsManager:
     global _global_icons_manager
     _global_icons_manager = IconsManager()
     return _global_icons_manager
+
+
+__all__ = [
+    "CursorTheme",
+    "ICONS_PATH",
+    "ICON_CATEGORIES",
+    "ICON_FORMATS",
+    "ICON_SIZES",
+    "IconCategory",
+    "IconFile",
+    "IconFormat",
+    "IconTheme",
+    "IconThemeStatus",
+    "IconsManager",
+    "get_global_icons_manager",
+    "initialize",
+    "refresh",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

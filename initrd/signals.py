@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Umer OS Initrd PID 1 signal handling
+Umer OS Initrd PID 1 signal handling  [TODAY]
 ====================================
 A minimal signal layer for the initrd runtime.
 

@@ -4,7 +4,7 @@
 /// Manages temp files, socket dirs, locks, reaper, tmpfs, permissions.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../widgets/auto_adjust_box.dart';
@@ -193,19 +193,19 @@ class _TempFilesTab extends StatelessWidget {
           Row(
             children: [
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.add, size: 16),
                 label: const Text('Create Temp File'),
               ),
               const SizedBox(width: 8),
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.folder, size: 16),
                 label: const Text('Create Temp Dir'),
               ),
               const SizedBox(width: 8),
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.cleaning_services, size: 16),
                 label: const Text('Clean All'),
               ),
@@ -326,7 +326,7 @@ class _LocksTab extends StatelessWidget {
           _LockEntry(name: 'cache.lock', pid: 9999, status: 'Stale', color: Colors.red),
           const SizedBox(height: 16),
           FilledButton.tonalIcon(
-            onPressed: () {},
+            onPressed: null,
             icon: const Icon(Icons.cleaning_services, size: 16),
             label: const Text('Clean Stale Locks'),
           ),
@@ -392,13 +392,13 @@ class _ReaperTab extends StatelessWidget {
           Row(
             children: [
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.play_arrow, size: 16),
                 label: const Text('Run Reaper Now'),
               ),
               const SizedBox(width: 8),
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.settings, size: 16),
                 label: const Text('Configure'),
               ),

@@ -44,15 +44,30 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .pe_loader import PeFile
 from .dll_loader import DllLoader, HOST_LIBRARIES, LoadedPe
 from .win_path import DosPathMapper
 from .winerror import format_win32_error
 from .ntstatus import format_ntstatus
+from .x86_runner import REG_RIP
 
 log = logging.getLogger("UmerOS.Compat.WineShim")
+
+
+def _missing_import_stub(name: str) -> Callable[[Any], None]:
+    """Return a stub for an import the host libraries do not provide.
+
+    Win32 reports failure by returning 0 (``NULL``), so the stub simply
+    clears RAX and lets the caller carry on.  The parameter is named
+    ``emu`` because that is how the emulator recognises a stub that
+    wants the emulator object rather than Win32 register arguments.
+    """
+    def _stub(emu: Any) -> None:
+        emu.regs.set(0, 0)
+        log.debug("unresolved import %s -> 0", name)
+    return _stub
 
 
 @dataclass
@@ -166,7 +181,8 @@ class WineShim:
         run_result: Optional[ExecuteResult] = None
         if execute and pe.machine == 0x8664:        # AMD64
             try:
-                run_result = self.execute(pe, max_steps=max_steps)
+                run_result = self.execute(pe, max_steps=max_steps,
+                                          loaded=loaded)
             except Exception as exc:    # noqa: BLE001
                 issues.append(f"execute: {exc}")
         return LaunchResult(
@@ -179,27 +195,54 @@ class WineShim:
     # x86-64 execution path
     # ------------------------------------------------------------------
 
-    def execute(self, pe: PeFile, *, max_steps: int = 100_000) -> ExecuteResult:
+    def execute(self, pe: PeFile, *, max_steps: int = 100_000,
+                loaded: Optional[LoadedPe] = None) -> ExecuteResult:
         """Load ``pe`` into the pure-Python emulator and run its entry
         point.
 
         Imports are dispatched to the in-process host libraries
-        (``compatibility.dll_loader.HOST_LIBRARIES``).  The method
-        blocks until the program halts (or ``max_steps`` is reached).
+        (``compatibility.dll_loader.HOST_LIBRARIES``) so the emulated
+        program really *calls* the compatibility layer -- most
+        importantly ``ExitProcess``, which is how a program under the
+        shim terminates.
+
+        A symbol the host libraries do not provide is replaced by a
+        stub that returns 0, which is the value Win32 uses to report
+        failure.
+
+        The method blocks until the program halts (or ``max_steps`` is
+        reached).
         """
-        from .win32_runner import Win32Runner, RunResult
+        from .win32_runner import Win32Runner
         from .x86_runner import EmulatorHalt, EmulatorError
 
-        # First, map the pe-loader-level imports into the form that
-        # Win32Runner expects (a flat ``dll -> name -> callable`` map).
-        import_table: Dict[str, Dict[str, callable]] = {}
-        for desc in self.loader.resolve(pe).imports:
-            lib_map: Dict[str, callable] = {}
+        if loaded is None:
+            loaded = self.loader.resolve(pe)
+
+        # Map every imported symbol onto the host stub that implements
+        # it.  ``DllLoader`` already performs API-set redirection and
+        # forwarder resolution, so we reuse its results.
+        resolved: Dict[Tuple[str, str], Optional[Callable]] = {}
+        for entry in loaded.resolved_imports:
+            key = (entry.dll.upper(),
+                   f"ordinal_{entry.ordinal}" if entry.name is None
+                   else entry.name)
+            resolved[key] = entry.target
+
+        # Flatten into the ``dll -> name -> callable`` shape that
+        # :class:`~compatibility.win32_runner.Win32Runner` expects.
+        import_table: Dict[str, Dict[str, Callable]] = {}
+        for desc in loaded.imports:
+            lib_map: Dict[str, Callable] = {}
             for sym in desc.symbols:
                 if sym.is_ordinal_only:
-                    lib_map[f"ordinal_{sym.ordinal}"] = lambda emu: None
+                    name = f"ordinal_{sym.ordinal}"
                 else:
-                    lib_map[sym.name] = lambda emu: None
+                    name = sym.name
+                target = resolved.get((desc.name.upper(), name))
+                if target is None:
+                    target = _missing_import_stub(f"{desc.name}!{name}")
+                lib_map[name] = target
             import_table[desc.name.upper()] = lib_map
 
         runner = Win32Runner(image_base=int(pe.optional_header.image_base),
@@ -209,27 +252,27 @@ class WineShim:
         # into the stack; the runner builds a stub argv/envp for us.
         entry_va = (int(pe.optional_header.image_base)
                     + pe.optional_header.address_of_entry_point)
-        runner.emulator.regs.set(15, entry_va)
+        runner.emulator.regs.set(REG_RIP, entry_va)
         try:
             rc = runner.emulator.run(max_steps=max_steps)
             return ExecuteResult(
                 exit_code=rc,
                 steps=runner.emulator.steps,
-                rip_final=runner.emulator.regs.get(15),
-                halted=rc >= 0,
+                rip_final=runner.emulator.regs.get(REG_RIP),
+                halted=runner.emulator.stopped,
             )
-        except EmulatorHalt:
+        except EmulatorHalt as exc:
             return ExecuteResult(
                 exit_code=runner.emulator.exit_code,
                 steps=runner.emulator.steps,
-                rip_final=runner.emulator.regs.get(15),
+                rip_final=runner.emulator.regs.get(REG_RIP),
                 halted=True,
             )
         except EmulatorError as exc:
             return ExecuteResult(
                 exit_code=-1,
                 steps=runner.emulator.steps,
-                rip_final=runner.emulator.regs.get(15),
+                rip_final=runner.emulator.regs.get(REG_RIP),
                 error=str(exc),
             )
 

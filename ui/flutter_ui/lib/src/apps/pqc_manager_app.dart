@@ -4,7 +4,7 @@
 /// Manages liboqs integration, KEM algorithms, signatures, provenance.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../widgets/auto_adjust_box.dart';
@@ -277,7 +277,7 @@ class _ProvenanceTab extends StatelessWidget {
           _InfoRow(label: 'Third-Party Notice Present', value: 'Yes'),
           const SizedBox(height: 16),
           FilledButton.tonalIcon(
-            onPressed: () {},
+            onPressed: null,
             icon: const Icon(Icons.refresh),
             label: const Text('Check Integration'),
           ),

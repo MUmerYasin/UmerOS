@@ -32,13 +32,14 @@ dependencies:
     sdk: flutter
 
   provider: ^6.1.5+1
-  flex_color_scheme: ^8.4.0
-  google_fonts: ^8.2.0
+  flex_color_scheme: ^9.0.0
+  google_fonts: ^9.0.0
   flutter_animate: ^4.5.2
   http: ^1.6.0
   file_picker: ^13.0.0
   shared_preferences: ^2.2.0
   webview_flutter_windows: ^1.1.1
+  material_ui: any
 dev_dependencies:
   flutter_test:
     sdk: flutter

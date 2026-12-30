@@ -4,7 +4,7 @@
 /// Manages installed packages, FHS validation, environment, services.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../widgets/auto_adjust_box.dart';
@@ -209,7 +209,7 @@ class _FhsTab extends StatelessWidget {
           _FhsEntry(path: '/var/opt', status: 'OK', color: Colors.green),
           const SizedBox(height: 16),
           FilledButton.tonalIcon(
-            onPressed: () {},
+            onPressed: null,
             icon: const Icon(Icons.check_circle),
             label: const Text('Run FHS Check'),
           ),
@@ -265,7 +265,7 @@ class _EnvironmentTab extends StatelessWidget {
           _EnvEntry(varName: 'INCLUDE_DIRS', value: '/opt/include:/opt/vim/include'),
           const SizedBox(height: 16),
           FilledButton.tonalIcon(
-            onPressed: () {},
+            onPressed: null,
             icon: const Icon(Icons.refresh),
             label: const Text('Regenerate Exports'),
           ),

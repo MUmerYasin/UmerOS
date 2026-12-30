@@ -25,8 +25,8 @@ Capabilities:
 * Socket & Protected Directory Exclusion (.X11-unix, .ICE-unix, etc.).
 * Dry-run simulation mode.
 
-Author: UmerOS Project
-Licence: GNU General Public License (GPL) version 3.0
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
@@ -34,26 +34,18 @@ from __future__ import annotations
 import fnmatch
 import logging
 import os
-import shutil
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import List, Optional, Set
 
-from .fhs import DEFAULT_TMP_ROOT, PROTECTED_SOCKET_DIRS
+from .fhs import PROTECTED_SOCKET_DIRS, default_tmp_root
 
 # Gate the destructive reaper operations behind the zero-trust
 # capability bridge. `clean_by_age` / `clean_on_boot` / `clean_by_quota` delete
 # files and directories, so they must require the `tmp.reap` capability when a
 # CapabilityManager is wired (fail-closed).
-try:
-    from core.capability_gate import gate, CAP_REAPER
-except Exception:  # pragma: no cover - standalone fallback
-    import sys
-    _proj = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    if _proj not in sys.path:
-        sys.path.insert(0, _proj)
-    from core.capability_gate import gate, CAP_REAPER
+from core.capability_gate import gate, CAP_REAPER
 
 log = logging.getLogger("UmerOS.Tmp.Reaper")
 
@@ -90,12 +82,13 @@ class TmpReaper:
 
     def __init__(
         self,
-        tmp_root: Path | str = DEFAULT_TMP_ROOT,
+        tmp_root: Path | str | None = None,
         default_max_age_sec: float = DEFAULT_MAX_AGE_SEC,
         protected_dirs: Optional[Set[str]] = None,
         exclude_patterns: Optional[List[str]] = None,
     ) -> None:
-        self.tmp_root = Path(tmp_root).resolve()
+        root = default_tmp_root() if tmp_root is None else Path(tmp_root)
+        self.tmp_root = root.expanduser().resolve()
         self.default_max_age_sec = default_max_age_sec
         self.protected_dirs = protected_dirs or PROTECTED_SOCKET_DIRS
         self.exclude_patterns = exclude_patterns or ["*.keep", ".gitignore"]

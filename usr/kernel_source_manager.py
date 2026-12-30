@@ -30,9 +30,14 @@ Reference: Filesystem Hierarchy - /usr/src/
   - REPORTING-BUGS    - Bug reporting procedure
   - Rules.make        - Shared Makefile rules
   - Documentation/    - Kernel documentation
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+from core.usr_root import usr_str
 
 from dataclasses import dataclass, field
 from enum import IntEnum
@@ -41,7 +46,7 @@ from typing import Any, Dict, List, Optional
 
 # ─── Constants ───────────────────────────────────────────────────────────────
 
-KERNEL_SOURCE_PATH = "/usr/src/"
+KERNEL_SOURCE_PATH = usr_str("src/")
 
 KERNEL_FILES = {
     "config": ".config",
@@ -302,3 +307,36 @@ def refresh() -> KernelSourceManager:
     global _global_kernel_manager
     _global_kernel_manager = KernelSourceManager()
     return _global_kernel_manager
+
+
+__all__ = [
+    "DEFAULT_SUBSYSTEMS",
+    "KERNEL_CONFIG_OPTIONS",
+    "KERNEL_FILES",
+    "KERNEL_SOURCE_PATH",
+    "KernelConfig",
+    "KernelConfigStatus",
+    "KernelSourceManager",
+    "KernelSubsystem",
+    "KernelSubsystemEntry",
+    "KernelVersion",
+    "get_global_kernel_manager",
+    "initialize",
+    "refresh",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

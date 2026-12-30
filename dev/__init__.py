@@ -7,7 +7,7 @@
 # [REFERENCE-ONLY] Not reachable from main.py — see docs/reference_corpus.md
 
 """
-UmerOS /dev — Device-file management.
+UmerOS /dev — Device-file management.  [TODAY]
 """
 
 from __future__ import annotations

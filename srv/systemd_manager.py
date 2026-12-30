@@ -32,8 +32,8 @@ Based on RHEL systemd documentation:
 
 Reference: https://www.freedesktop.org/software/systemd/man/systemctl.html
 
-Author: UmerOS Project
-License: GPL-3.0 (GNU General Public License Version 3)
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations

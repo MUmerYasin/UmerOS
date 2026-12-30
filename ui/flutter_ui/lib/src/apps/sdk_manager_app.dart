@@ -4,7 +4,7 @@
 /// Manages app templates, build tools, validation, and project scaffolding.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../widgets/auto_adjust_box.dart';
@@ -201,19 +201,19 @@ class _BuildTab extends StatelessWidget {
           Row(
             children: [
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.create_new_folder, size: 16),
                 label: const Text('Scaffold App'),
               ),
               const SizedBox(width: 8),
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.inventory_2, size: 16),
                 label: const Text('Package App'),
               ),
               const SizedBox(width: 8),
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.play_arrow, size: 16),
                 label: const Text('Build'),
               ),
@@ -248,13 +248,13 @@ class _ValidateTab extends StatelessWidget {
           Row(
             children: [
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.folder_open, size: 16),
                 label: const Text('Select App Dir'),
               ),
               const SizedBox(width: 8),
               FilledButton.tonalIcon(
-                onPressed: () {},
+                onPressed: null,
                 icon: const Icon(Icons.verified, size: 16),
                 label: const Text('Validate'),
               ),

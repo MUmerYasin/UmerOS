@@ -25,8 +25,8 @@ Features:
 * Non-blocking and timeout-based acquisition.
 * Context manager support (`with ProcessLock("myapp"): ...`).
 
-Author: UmerOS Project
-License: GPL-3.0 (GNU General Public License Version 3)
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from .fhs import DEFAULT_TMP_ROOT
+from .fhs import default_tmp_root
 
 log = logging.getLogger("UmerOS.Tmp.Lockfile")
 
@@ -63,23 +63,49 @@ class LockMetadata:
         return cls(**{k: v for k, v in d.items() if k in cls.__dataclass_fields__})
 
 
+# Win32 process-existence probe only (H286): this uses the fixed ``kernel32``
+# query APIs ``OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)`` / ``CloseHandle``
+# to *query* whether a PID exists.  It never loads a caller-supplied DLL, never
+# calls LoadLibrary/GetProcAddress on external input, and never executes code.
+# ``psutil`` is not required; POSIX uses ``os.kill(pid, 0)``.
 def is_pid_alive(pid: int) -> bool:
-    """Checks if a process with the given PID is currently alive."""
+    """Return True if *pid* refers to an existing process (query-only).
+
+    On Windows the narrow lazy ``ctypes`` shim only opens a limited-information
+    handle and immediately closes it; explicit ``argtypes``/``restype`` avoid
+    64-bit HANDLE truncation.  ``ERROR_ACCESS_DENIED`` means the PID exists but
+    is protected, so it is reported as alive.  On POSIX, ``os.kill(pid, 0)``
+    raising ``PermissionError`` (EPERM) likewise means the process exists.
+    """
     if pid <= 0:
         return False
     try:
         if os.name == "nt":
             import ctypes
+
             PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-            h = ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid)
-            if h:
-                ctypes.windll.kernel32.CloseHandle(h)
-                return True
-            return False
-        else:
-            os.kill(pid, 0)
-            return True
-    except (OSError, PermissionError):
+            ERROR_ACCESS_DENIED = 5
+            kernel32 = ctypes.windll.kernel32
+            open_process = kernel32.OpenProcess
+            open_process.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
+            open_process.restype = ctypes.c_void_p
+            close_handle = kernel32.CloseHandle
+            close_handle.argtypes = [ctypes.c_void_p]
+            close_handle.restype = ctypes.c_int
+            ctypes.set_last_error(0)
+            handle = open_process(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid)
+            if handle:
+                try:
+                    return True
+                finally:
+                    close_handle(handle)
+            return ctypes.get_last_error() == ERROR_ACCESS_DENIED
+        os.kill(pid, 0)
+        return True
+    except PermissionError:
+        # EPERM: process exists but is owned by another user.
+        return True
+    except (OSError, AttributeError):
         return False
 
 
@@ -96,12 +122,13 @@ class ProcessLock:
     def __init__(
         self,
         name: str,
-        tmp_root: Path | str = DEFAULT_TMP_ROOT,
+        tmp_root: Path | str | None = None,
         stale_timeout_sec: float = 3600.0,
         custom_data: Optional[Dict[str, Any]] = None,
     ) -> None:
         self.name = name
-        self.tmp_root = Path(tmp_root).resolve()
+        root = default_tmp_root() if tmp_root is None else Path(tmp_root)
+        self.tmp_root = root.expanduser().resolve()
         self.lock_path = self.tmp_root / f"{name}.lock"
         self.stale_timeout_sec = stale_timeout_sec
         self.custom_data = custom_data or {}
@@ -203,7 +230,7 @@ class ProcessLock:
         self.release()
 
     @classmethod
-    def list_all_locks(cls, tmp_root: Path | str = DEFAULT_TMP_ROOT) -> List[Dict[str, Any]]:
+    def list_all_locks(cls, tmp_root: Path | str | None = None) -> List[Dict[str, Any]]:
         """Scans /tmp for active lock files and checks their status."""
         root = Path(tmp_root).resolve()
         locks = []

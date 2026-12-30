@@ -4,7 +4,7 @@
 /// Manages removable media, mount points, network shares, auto-mount.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../widgets/auto_adjust_box.dart';
@@ -323,7 +323,7 @@ class _AutoMountTab extends StatelessWidget {
           _InfoRow(label: 'Unmount on eject', value: 'Yes'),
           const SizedBox(height: 16),
           FilledButton.tonalIcon(
-            onPressed: () {},
+            onPressed: null,
             icon: const Icon(Icons.refresh),
             label: const Text('Restart Daemon'),
           ),

@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS mknod (virtual) — Create device nodes.
+UmerOS mknod (virtual) — Create device nodes.  [TODAY]
 
 /dev:
   mknod — Create block or character special files.

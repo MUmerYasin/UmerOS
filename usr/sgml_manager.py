@@ -19,9 +19,14 @@ SGML (Standard Generalized Markup Language) data and DTDs.
 Reference: Filesystem Hierarchy - /usr/share/sgml
   /usr/share/sgml contains SGML document type definitions (DTDs),
   catalogs, and other SGML-related data files.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+from core.usr_root import usr_str
 
 import os
 from dataclasses import dataclass, field
@@ -32,7 +37,7 @@ from typing import Any, Dict, List, Optional
 
 # ─── Constants ───────────────────────────────────────────────────────────────
 
-SGML_PATH = "/usr/share/sgml"
+SGML_PATH = usr_str("share/sgml")
 
 SGML_CATEGORIES = {
     "DTD": "Document Type Definitions",
@@ -230,3 +235,34 @@ def refresh() -> SgmlManager:
     global _global_sgml_manager
     _global_sgml_manager = SgmlManager()
     return _global_sgml_manager
+
+
+__all__ = [
+    "COMMON_DTD",
+    "SGML_CATEGORIES",
+    "SGML_PATH",
+    "SgmlCatalog",
+    "SgmlDtd",
+    "SgmlDtdType",
+    "SgmlManager",
+    "SgmlStatus",
+    "get_global_sgml_manager",
+    "initialize",
+    "refresh",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

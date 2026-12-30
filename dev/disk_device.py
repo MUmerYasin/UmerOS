@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev/disk — Disk device symlinks.
+UmerOS /dev/disk — Disk device symlinks.  [TODAY]
 
 FHS 3.0 /dev/disk:
   /dev/disk/by-id/         — Symlinks by disk ID (e.g. ata-WDC_WD10EZEX-...)

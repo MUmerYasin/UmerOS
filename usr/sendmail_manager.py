@@ -21,9 +21,18 @@ Manages:
 - /usr/sbin/sendmail symlink
 - Mail transfer agent symlinks
 - Postfix/Exim/other MTA symlinks
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
+from __future__ import annotations
+
+from core.usr_root import apply_usr_root, usr_path, usr_str
+
 
 import os
+import logging
+import shutil
 from enum import Enum, IntEnum
 from dataclasses import dataclass, field
 from typing import Optional, Dict, List, Any
@@ -42,6 +51,9 @@ except Exception:  # pragma: no cover - standalone fallback
     if _proj not in sys.path:
         sys.path.insert(0, _proj)
     from core.capability_gate import gate, CAP_FS_ADMIN
+
+
+log = logging.getLogger("UmerOS.Usr.MTAType")
 
 
 class MTAType(Enum):
@@ -96,22 +108,29 @@ class SendmailManager:
     """
 
     # /usr/lib/sendmail (FHS 3.0 required)
-    LIB_SENDMAIL = Path("/usr/lib/sendmail")
+    LIB_SENDMAIL = usr_path("lib/sendmail")
 
     # /usr/sbin/sendmail (common location)
-    SBIN_SENDMAIL = Path("/usr/sbin/sendmail")
+    SBIN_SENDMAIL = usr_path("sbin/sendmail")
 
     # Common MTA paths
     MTA_PATHS = {
-        MTAType.SENDMAIL: ["/usr/sbin/sendmail", "/usr/lib/sendmail"],
-        MTAType.POSTFIX: ["/usr/sbin/sendmail", "/usr/lib/sendmail"],
-        MTAType.EXIM: ["/usr/sbin/sendmail", "/usr/lib/sendmail"],
-        MTAType.QMAIL: ["/usr/sbin/sendmail", "/var/qmail/bin/sendmail"],
-        MTAType.SSMTP: ["/usr/sbin/ssmtp", "/usr/lib/sendmail"],
-        MTAType.MSMTP: ["/usr/bin/msmtp", "/usr/lib/sendmail"],
+        MTAType.SENDMAIL: [usr_str("sbin/sendmail"), usr_str("lib/sendmail")],
+        MTAType.POSTFIX: [usr_str("sbin/sendmail"), usr_str("lib/sendmail")],
+        MTAType.EXIM: [usr_str("sbin/sendmail"), usr_str("lib/sendmail")],
+        MTAType.QMAIL: [usr_str("sbin/sendmail"), "/var/qmail/bin/sendmail"],
+        MTAType.SSMTP: [usr_str("sbin/ssmtp"), usr_str("lib/sendmail")],
+        MTAType.MSMTP: [usr_str("bin/msmtp"), usr_str("lib/sendmail")],
     }
 
-    def __init__(self):
+    # Runtime /usr root rebasing map (H300).
+    _USR_REL_PATHS = {
+            "LIB_SENDMAIL": "lib/sendmail",
+            "SBIN_SENDMAIL": "sbin/sendmail",
+    }
+
+    def __init__(self, usr_root: str | Path | None = None):
+        apply_usr_root(self, self._USR_REL_PATHS, usr_root)
         self._entries: Dict[str, SendmailEntry] = {}
         self._refresh()
 
@@ -214,7 +233,8 @@ class SendmailManager:
             os.symlink(target, self.LIB_SENDMAIL)
             self._refresh()
             return True
-        except Exception:
+        except (OSError, shutil.Error, ValueError) as exc:
+            log.error("Privileged %s failed: %s", "create_sendmail_symlink", exc)
             return False
 
     def remove_sendmail_symlink(self) -> bool:
@@ -226,7 +246,8 @@ class SendmailManager:
                 self.LIB_SENDMAIL.unlink()
             self._refresh()
             return True
-        except Exception:
+        except (OSError, shutil.Error, ValueError) as exc:
+            log.error("Privileged %s failed: %s", "remove_sendmail_symlink", exc)
             return False
 
     def get_status(self) -> Dict[str, Any]:
@@ -252,3 +273,29 @@ class SendmailManager:
 
 # Singleton instance
 sendmail_manager = SendmailManager()
+
+
+__all__ = [
+    "MTAType",
+    "SendmailEntry",
+    "SendmailManager",
+    "SendmailStatus",
+    "log",
+    "sendmail_manager",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

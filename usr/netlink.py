@@ -11,16 +11,30 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+# [SIMULATED] Reference corpus - no real kernel syscalls, ioctls, or privileged OS access (H301).
+
 """
 UmerOS Netlink Module
 ======================
+Status: SIMULATED / EXPERIMENTAL - reference corpus, in-memory model only.
+        No real kernel syscalls, ioctls, or privileged OS access (H301).
 Kernel netlink socket API interface.
 Implements netlink protocols, message passing, and multicast groups.
 
 Reference: docs.kernel.org/userspace-api/netlink.html
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+# Machine-readable simulation flag (H301); see docs/reference_corpus.md.
+SIMULATED = True
+SIMULATION_NOTE = (
+    "Reference-corpus model; no real kernel syscalls, ioctls, or "
+    "privileged OS access (H301)."
+)
 
 from dataclasses import dataclass, field
 from enum import IntEnum, auto
@@ -536,3 +550,78 @@ def get_global_netlink() -> Netlink:
     if _global_netlink is None:
         _global_netlink = Netlink()
     return _global_netlink
+
+
+__all__ = [
+    "EACCES",
+    "ECONNREFUSED",
+    "EINVAL",
+    "EMSGSIZE",
+    "ENOENT",
+    "ERROR",
+    "NETLINK_ADD_MEMBERSHIP",
+    "NETLINK_AUDIT",
+    "NETLINK_BROADCAST_ERROR",
+    "NETLINK_CAP_ACK",
+    "NETLINK_CONNECTOR",
+    "NETLINK_CRYPTO",
+    "NETLINK_DNRTMSG",
+    "NETLINK_DROP_MEMBERSHIP",
+    "NETLINK_ECRYPTFS",
+    "NETLINK_FIB_LOOKUP",
+    "NETLINK_FIREWALL",
+    "NETLINK_GENERIC",
+    "NETLINK_IP6_FW",
+    "NETLINK_ISCSI",
+    "NETLINK_KOBJECT_UEVENT",
+    "NETLINK_LISTEN_ALL_NSID",
+    "NETLINK_LIST_MEMBERSHIPS",
+    "NETLINK_NETFILTER",
+    "NETLINK_NFLOG",
+    "NETLINK_NO_ENOBUFS",
+    "NETLINK_PKTINFO",
+    "NETLINK_RDMA",
+    "NETLINK_ROUTE",
+    "NETLINK_SCSITRANSPORT",
+    "NETLINK_SELINUX",
+    "NETLINK_SMC",
+    "NETLINK_SOCK_DIAG",
+    "NETLINK_USERSOCK",
+    "NETLINK_XFRM",
+    "Netlink",
+    "NetlinkFlags",
+    "NetlinkHeader",
+    "NetlinkMessage",
+    "NetlinkMsgType",
+    "NetlinkRouteAddr",
+    "NetlinkRouteAttr",
+    "NetlinkRouteEntry",
+    "NetlinkRouteLink",
+    "NetlinkSocket",
+    "RtFamily",
+    "RtMsgType",
+    "RtProtocol",
+    "RtScope",
+    "RtTable",
+    "RtType",
+    "SIMULATED",
+    "SIMULATION_NOTE",
+    "SUCCESS",
+    "get_global_netlink",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

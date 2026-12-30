@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev/block — Block device symlinks.
+UmerOS /dev/block — Block device symlinks.  [TODAY]
 
 FHS 3.0 /dev/block:
   /dev/block/ — Directory of symlinks to block devices, named by

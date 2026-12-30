@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev Modern Peripheral & Storage Devices.
+UmerOS /dev Modern Peripheral & Storage Devices.  [TODAY]
 
 Modern mainline techniques adopted here (previously absent from UmerOS):
 

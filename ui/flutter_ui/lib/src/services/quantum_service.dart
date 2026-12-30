@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+
+import 'package:http/http.dart' as http;
+
+import 'service_result.dart';
 
 // ---------------------------------------------------------------------------
 // Custom exception
@@ -267,43 +270,69 @@ class PulseValidation {
 // ---------------------------------------------------------------------------
 
 class QuantumService {
-  QuantumService._();
+  QuantumService({http.Client? client, String? baseUrl})
+      : _client = client ?? http.Client(),
+        _baseUrl = baseUrl ?? defaultBaseUrl;
 
-  static final QuantumService instance = QuantumService._();
+  static final QuantumService instance = QuantumService();
 
-  static const String _baseUrl = 'http://localhost:8420';
+  static const String defaultBaseUrl = String.fromEnvironment(
+    'UMEROS_QUANTUM_URL',
+    defaultValue: 'http://localhost:8420',
+  );
   static const Duration _defaultTimeout = Duration(seconds: 10);
 
-  final HttpClient _client = HttpClient()
-    ..connectionTimeout = _defaultTimeout;
+  final String _baseUrl;
+  final http.Client _client;
 
   // -- helpers --------------------------------------------------------------
 
-  Future<HttpClientRequest> _getRequest(
+  Future<dynamic> _get(
     String path, {
     Map<String, String>? queryParams,
   }) async {
     final uri = Uri.parse('$_baseUrl$path').replace(
       queryParameters: queryParams,
     );
-    return await _client.getUrl(uri).timeout(_defaultTimeout);
+    try {
+      final response = await _client
+          .get(uri, headers: const {'Accept': 'application/json'})
+          .timeout(_defaultTimeout);
+      return _decodeResponse(response);
+    } on http.ClientException catch (e) {
+      throw QuantumServiceException('Quantum backend unreachable (${e.message})');
+    } on TimeoutException {
+      throw QuantumServiceException('Quantum backend timed out.');
+    }
   }
 
-  Future<HttpClientRequest> _postRequest(
+  Future<dynamic> _post(
     String path, {
     Map<String, dynamic>? body,
   }) async {
     final uri = Uri.parse('$_baseUrl$path');
-    final request = await _client.postUrl(uri).timeout(_defaultTimeout);
+    final headers = <String, String>{'Accept': 'application/json'};
     if (body != null) {
-      request.headers.contentType = ContentType.json;
-      request.write(jsonEncode(body));
+      headers['Content-Type'] = 'application/json';
     }
-    return request;
+    try {
+      final response = await _client
+          .post(
+            uri,
+            headers: headers,
+            body: body == null ? null : jsonEncode(body),
+          )
+          .timeout(_defaultTimeout);
+      return _decodeResponse(response);
+    } on http.ClientException catch (e) {
+      throw QuantumServiceException('Quantum backend unreachable (${e.message})');
+    } on TimeoutException {
+      throw QuantumServiceException('Quantum backend timed out.');
+    }
   }
 
-  Future<dynamic> _decodeResponse(HttpClientResponse response) async {
-    final body = await response.transform(utf8.decoder).join();
+  dynamic _decodeResponse(http.Response response) {
+    final body = utf8.decode(response.bodyBytes, allowMalformed: true);
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       String detail;
@@ -323,20 +352,32 @@ class QuantumService {
     return jsonDecode(body);
   }
 
+  List<Map<String, dynamic>> _encodeOps(List<CircuitOp> circuitOps) {
+    return circuitOps.map((e) {
+      final qubits = e.target != null
+          ? [e.target]
+          : (e.qubit != null ? [e.qubit] : null);
+      return {
+        'gate': e.gate,
+        'qubits': ?qubits,
+        if (e.control != null) 'control': [e.control],
+        if (e.angle != null) 'angle': e.angle,
+      };
+    }).toList();
+  }
+
   // -- public API -----------------------------------------------------------
 
   /// Check if the quantum backend is running.
   Future<bool> checkHealth() async {
     try {
-      final request = await _getRequest('/health');
-      final response = await request.close().timeout(_defaultTimeout);
-      final json = await _decodeResponse(response) as Map<String, dynamic>;
+      final json = await _get('/health') as Map<String, dynamic>;
       return json['status'] == 'ok' || json['status'] == 'healthy';
     } on QuantumServiceException {
       return false;
-    } on SocketException {
-      return false;
     } on TimeoutException {
+      return false;
+    } catch (_) {
       return false;
     }
   }
@@ -347,21 +388,11 @@ class QuantumService {
     int shots = 1024,
     String backend = 'numpy',
   }) async {
-    final ops = circuitOps.map((e) => {
-      'gate': e.gate,
-      if (e.qubit != null) 'qubits': [e.qubit],
-      if (e.control != null) 'control': [e.control],
-      if (e.target != null) 'qubits': [e.target],
-      if (e.angle != null) 'angle': e.angle,
-    }).toList();
-
-    final request = await _postRequest('/api/simulate', body: {
-      'operations': ops,
+    final json = await _post('/api/simulate', body: {
+      'operations': _encodeOps(circuitOps),
       'shots': shots,
       'backend': backend,
-    });
-    final response = await request.close().timeout(_defaultTimeout);
-    final json = await _decodeResponse(response) as Map<String, dynamic>;
+    }) as Map<String, dynamic>;
     // Server returns {status, result: {counts, statevector}, backend, shots}
     final result = json['result'] as Map<String, dynamic>? ?? {};
     return QuantumSimResponse(
@@ -369,7 +400,7 @@ class QuantumService {
       backend: json['backend'] as String? ?? backend,
       shots: json['shots'] as int? ?? shots,
       statevector: (result['statevector'] as List<dynamic>?)?.map((e) => (e as num).toDouble()).toList(),
-      fidelity: result['fidelity'] as double?,
+      fidelity: (result['fidelity'] as num?)?.toDouble(),
     );
   }
 
@@ -378,20 +409,10 @@ class QuantumService {
     required List<CircuitOp> circuitOps,
     int optimizationLevel = 2,
   }) async {
-    final ops = circuitOps.map((e) => {
-      'gate': e.gate,
-      if (e.qubit != null) 'qubits': [e.qubit],
-      if (e.control != null) 'control': [e.control],
-      if (e.target != null) 'qubits': [e.target],
-      if (e.angle != null) 'angle': e.angle,
-    }).toList();
-
-    final request = await _postRequest('/api/transpile', body: {
-      'operations': ops,
+    final json = await _post('/api/transpile', body: {
+      'operations': _encodeOps(circuitOps),
       'optimization_level': optimizationLevel,
-    });
-    final response = await request.close().timeout(_defaultTimeout);
-    final json = await _decodeResponse(response) as Map<String, dynamic>;
+    }) as Map<String, dynamic>;
     // Server returns {status, circuit: [...], optimization_level}
     final circuit = json['circuit'] as List<dynamic>? ?? [];
     return TranspileResponse(
@@ -416,13 +437,11 @@ class QuantumService {
     Map<String, dynamic> params,
   ) async {
     final numQubits = params['num_qubits'] as int? ?? 4;
-    final request = await _postRequest('/api/algorithms/$name/run', body: {
+    final json = await _post('/api/algorithms/$name/run', body: {
       'num_qubits': numQubits,
       'parameters': params,
       'shots': params['shots'] as int? ?? 1024,
-    });
-    final response = await request.close().timeout(_defaultTimeout);
-    final json = await _decodeResponse(response) as Map<String, dynamic>;
+    }) as Map<String, dynamic>;
     // Server returns {status, algorithm, result}
     return AlgorithmResponse(
       name: json['algorithm'] as String? ?? name,
@@ -430,11 +449,19 @@ class QuantumService {
     );
   }
 
+  /// Fetch backend status wrapped in [ServiceResult] so callers can
+  /// distinguish live backend responses from offline failures.
+  Future<ServiceResult<BackendStatus>> getStatusResult() async {
+    try {
+      return ServiceResult.live(await getStatus());
+    } catch (e) {
+      return ServiceResult.failure(e);
+    }
+  }
+
   /// Get backend status and available backends.
   Future<BackendStatus> getStatus() async {
-    final request = await _getRequest('/api/status');
-    final response = await request.close().timeout(_defaultTimeout);
-    final json = await _decodeResponse(response) as Map<String, dynamic>;
+    final json = await _get('/api/status') as Map<String, dynamic>;
     // Server returns {status, system, version, backends, components, timestamp}
     return BackendStatus(
       defaultBackend: json['backends'] is List && (json['backends'] as List).isNotEmpty
@@ -454,14 +481,12 @@ class QuantumService {
     double t1Us = 50.0,
     double t2Us = 70.0,
   }) async {
-    final request = await _postRequest('/api/noise-model', body: {
+    final json = await _post('/api/noise-model', body: {
       'depolarizing_prob': depolarizingRate,
       'amplitude_damping_prob': 0.01,
       'phase_damping_prob': 0.01,
       'readout_error_prob': readoutError,
-    });
-    final response = await request.close().timeout(_defaultTimeout);
-    final json = await _decodeResponse(response) as Map<String, dynamic>;
+    }) as Map<String, dynamic>;
     // Server returns {status, noise_model: {depolarizing_prob, ...}}
     final nm = json['noise_model'] as Map<String, dynamic>? ?? {};
     return NoiseModel(
@@ -474,11 +499,9 @@ class QuantumService {
 
   /// Validate pulse frames for hardware execution.
   Future<PulseValidation> validatePulse(List<PulseFrame> frames) async {
-    final request = await _postRequest('/api/pulse/validate', body: {
+    final json = await _post('/api/pulse/validate', body: {
       'frames': frames.map((e) => e.toJson()).toList(),
-    });
-    final response = await request.close().timeout(_defaultTimeout);
-    final json = await _decodeResponse(response) as Map<String, dynamic>;
+    }) as Map<String, dynamic>;
     // Server returns {status, valid, warnings, frame_count}
     return PulseValidation(
       valid: json['valid'] as bool? ?? false,
@@ -493,19 +516,9 @@ class QuantumService {
 
   /// Export circuit to OpenQASM string.
   Future<String> exportQasm(List<CircuitOp> circuitOps, int nQubits) async {
-    final ops = circuitOps.map((e) => {
-      'gate': e.gate,
-      if (e.qubit != null) 'qubits': [e.qubit],
-      if (e.control != null) 'control': [e.control],
-      if (e.target != null) 'qubits': [e.target],
-      if (e.angle != null) 'angle': e.angle,
-    }).toList();
-
-    final request = await _postRequest('/api/qasm/export', body: {
-      'operations': ops,
-    });
-    final response = await request.close().timeout(_defaultTimeout);
-    final json = await _decodeResponse(response) as Map<String, dynamic>;
+    final json = await _post('/api/qasm/export', body: {
+      'operations': _encodeOps(circuitOps),
+    }) as Map<String, dynamic>;
     // Server returns {status, qasm, num_qubits, num_gates}
     return json['qasm'] as String? ?? '// QASM export failed';
   }

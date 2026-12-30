@@ -56,6 +56,7 @@ import datetime
 import hashlib
 import json
 import logging
+import multiprocessing
 import os
 import platform
 import shutil
@@ -234,8 +235,7 @@ class InstallLogger:
         Args:
             message: Human-readable action description.
         """
-        import datetime as _dt
-        ts    = _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds")
+        ts    = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
         entry = f"[{ts}] {message}"
         self._entries.append(entry)
         log.info("[INSTALL] %s", message)
@@ -328,8 +328,6 @@ class UmerInstaller:
         Returns:
             Dict with arch, os, python_version, cpu_count, ram_mb, disk_gb.
         """
-        import multiprocessing
-
         info: Dict[str, Any] = {
             "arch":           platform.machine(),
             "os":             platform.system(),

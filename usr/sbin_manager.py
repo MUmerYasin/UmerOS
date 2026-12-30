@@ -11,18 +11,34 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+# [SIMULATED] Reference corpus - no real kernel syscalls, ioctls, or privileged OS access (H301).
+
 """
 UmerOS System Administration Binaries Manager (/usr/sbin)
 =========================================================
+Status: SIMULATED / EXPERIMENTAL - reference corpus, in-memory model only.
+        No real kernel syscalls, ioctls, or privileged OS access (H301).
 System administration programs meant to be run by root.
 
 Reference: Filesystem Hierarchy - /usr/sbin
   /usr/sbin contains programs for administering a system, meant to be
   run by 'root'. Like /sbin, it's not part of a user's $PATH.
   Examples: chroot, useradd, in.tftpd, pppconfig.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
+
+# Machine-readable simulation flag (H301); see docs/reference_corpus.md.
+SIMULATED = True
+SIMULATION_NOTE = (
+    "Reference-corpus model; no real kernel syscalls, ioctls, or "
+    "privileged OS access (H301)."
+)
+
+from core.usr_root import usr_str
 
 import os
 from dataclasses import dataclass, field
@@ -34,8 +50,8 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 # ─── Constants ───────────────────────────────────────────────────────────────
 
 SBIN_PATHS = [
-    "/usr/sbin",
-    "/usr/local/sbin",
+    usr_str("sbin"),
+    usr_str("local/sbin"),
 ]
 
 SBIN_CATEGORIES = {
@@ -352,3 +368,36 @@ def refresh() -> SbinManager:
     global _global_sbin_manager
     _global_sbin_manager = SbinManager()
     return _global_sbin_manager
+
+
+__all__ = [
+    "SBIN_CATEGORIES",
+    "SBIN_PATHS",
+    "SIMULATED",
+    "SIMULATION_NOTE",
+    "SbinBinary",
+    "SbinCategory",
+    "SbinGroup",
+    "SbinManager",
+    "SbinPrivilege",
+    "SbinStatus",
+    "get_global_sbin_manager",
+    "initialize",
+    "refresh",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

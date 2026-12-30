@@ -32,6 +32,9 @@ shared data including:
 
 This module manages discovery, indexing, and access control for
 shared data resources across the system.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
@@ -583,3 +586,36 @@ def get_global_share() -> ShareDataManager:
     if _global_share is None:
         _global_share = ShareDataManager()
     return _global_share
+
+
+__all__ = [
+    "AccessMode",
+    "ColorDefinition",
+    "DesktopEntry",
+    "LOCALE_DIRS",
+    "LocaleEntry",
+    "SHARE_BASE_PATH",
+    "SHARE_SUBDIRS",
+    "ShareCategory",
+    "ShareDataManager",
+    "ShareIndex",
+    "ShareResource",
+    "TimeZoneEntry",
+    "get_global_share",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

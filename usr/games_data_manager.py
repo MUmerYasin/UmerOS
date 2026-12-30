@@ -21,9 +21,18 @@ Manages:
 - Game score file references (/var/games)
 - Game documentation
 - Architecture-independent game resources
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
+from __future__ import annotations
+
+from core.usr_root import apply_usr_root, usr_path
+
 import os
+import logging
+import shutil
 from enum import Enum, IntEnum
 from dataclasses import dataclass, field
 from typing import Optional, Dict, List, Any
@@ -42,6 +51,9 @@ except Exception:  # pragma: no cover - standalone fallback
     if _proj not in sys.path:
         sys.path.insert(0, _proj)
     from core.capability_gate import gate, CAP_FS_ADMIN
+
+
+log = logging.getLogger("UmerOS.Usr.GameDataType")
 
 
 class GameDataType(Enum):
@@ -101,7 +113,7 @@ class GamesDataManager:
     - Modifiable files (scores, logs) go in /var/games
     """
 
-    BASE_DIR = Path("/usr/share/games")
+    BASE_DIR = usr_path("share/games")
 
     # Score file directory (modifiable, in /var)
     SCORES_DIR = Path("/var/games")
@@ -135,19 +147,35 @@ class GamesDataManager:
         ".doc": GameDataType.DOCUMENTATION,
     }
 
-    def __init__(self):
+    # Runtime /usr root rebasing map (H300).
+    _USR_REL_PATHS = {
+            "BASE_DIR": "share/games",
+    }
+
+    def __init__(self, usr_root: str | Path | None = None):
+        apply_usr_root(self, self._USR_REL_PATHS, usr_root)
         self._entries: Dict[str, GamesDataEntry] = {}
         self._games: Dict[str, List[str]] = {}
         self._refresh()
+
+    def bootstrap(self) -> None:
+        """Explicitly provision this manager's /usr directory skeleton.
+    
+        Requires the ``fs.admin`` capability and is never called by
+        ``__init__`` or ``_refresh`` (H297).
+        """
+        gate.require(CAP_FS_ADMIN)
+        self.BASE_DIR.mkdir(parents=True, exist_ok=True)
+        self.SCORES_DIR.mkdir(parents=True, exist_ok=True)
 
     def _refresh(self):
         """Refresh games data cache."""
         self._entries.clear()
         self._games.clear()
-        self.BASE_DIR.mkdir(parents=True, exist_ok=True)
-        self.SCORES_DIR.mkdir(parents=True, exist_ok=True)
+        # Read-only refresh: never provision /usr dirs on construction (H297).
 
-        self._scan_directory(self.BASE_DIR)
+        if self.BASE_DIR.is_dir():
+            self._scan_directory(self.BASE_DIR)
 
     def _scan_directory(self, directory: Path, depth: int = 0):
         """Recursively scan for game data files."""
@@ -256,7 +284,8 @@ class GamesDataManager:
                 f.write(content)
             self._refresh()
             return True
-        except Exception:
+        except (OSError, shutil.Error, ValueError) as exc:
+            log.error("Privileged %s failed: %s", "add_game_data", exc)
             return False
 
     def remove_game_data(self, name: str) -> bool:
@@ -267,13 +296,13 @@ class GamesDataManager:
             entry = self.get_entry(name)
             if entry and entry.path.exists():
                 if entry.is_directory:
-                    import shutil
                     shutil.rmtree(entry.path)
                 else:
                     entry.path.unlink()
             self._refresh()
             return True
-        except Exception:
+        except (OSError, shutil.Error, ValueError) as exc:
+            log.error("Privileged %s failed: %s", "remove_game_data", exc)
             return False
 
     def get_status(self) -> Dict[str, Any]:
@@ -300,3 +329,29 @@ class GamesDataManager:
 
 # Singleton instance
 games_data_manager = GamesDataManager()
+
+
+__all__ = [
+    "GameDataType",
+    "GamesDataEntry",
+    "GamesDataManager",
+    "GamesDataStatus",
+    "games_data_manager",
+    "log",
+]
+
+
+def _selftest() -> bool:
+    """Verify every public name in ``__all__`` resolves on this module."""
+    import sys as _sys
+    me = _sys.modules.get(__name__)
+    missing = [n for n in __all__ if me is None or not hasattr(me, n)]
+    if missing:
+        print(f"{__name__} selftest FAIL: missing {missing}", file=_sys.stderr)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(0 if _selftest() else 1)

@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Umer OS Initrd CLI
+Umer OS Initrd CLI  [TODAY]
 ==================
 ``python -m initrd ...`` - small command-line front-end for the
 initrd package.

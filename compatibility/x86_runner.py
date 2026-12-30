@@ -70,6 +70,7 @@ from __future__ import annotations
 
 import logging
 import struct
+import threading
 from dataclasses import dataclass, field
 from enum import IntEnum
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -85,8 +86,17 @@ class EmulatorError(Exception):
 
 
 class EmulatorHalt(EmulatorError):
-    """Raised when the program reaches ``hlt`` (we treat it as a clean
-    termination signal in the same way QEMU does)."""
+    """Raised when the program terminates.
+
+    ``ExitProcess`` / ``TerminateProcess`` raise it with the process
+    exit code; ``hlt`` raises it with ``0`` (we treat ``hlt`` as a
+    clean termination signal in the same way QEMU does).
+    """
+
+    def __init__(self, code: Any = 0) -> None:
+        super().__init__(code)
+        #: The exit code requested by the program (0 for ``hlt``).
+        self.code = code
 
 
 class EmulatorBreakpoint(EmulatorError):
@@ -114,7 +124,13 @@ REG_RSP = 4
 REG_RBP = 5
 REG_RSI = 6
 REG_RDI = 7
-REG_RIP = 15
+# The 16 x86-64 general purpose registers live in slots 0..15, so slot 15
+# is ``r15``.  The instruction pointer therefore needs a slot of its own:
+# keeping RIP at index 15 made every decoded ModR/M register number of 15
+# (``mov r15d, r9d`` and friends) read or write the instruction pointer
+# instead of the guest's ``r15``.
+REG_R15 = 15
+REG_RIP = 16
 
 BYTE_REGS = {
     REG_RAX: "al", REG_RCX: "cl", REG_RDX: "dl", REG_RBX: "bl",
@@ -131,11 +147,23 @@ DWORD_REGS = {
     REG_RSP: "esp", REG_RBP: "ebp", REG_RSI: "esi", REG_RDI: "edi",
 }
 
+#: Legacy-prefix bits recorded while walking the prefix bytes in front of
+#: an opcode.  The SSE instructions need them because their meaning
+#: depends on the prefix: ``0F 10`` is MOVUPS, ``F3 0F 10`` is MOVSS and
+#: ``F2 0F 10`` is MOVSD.
+PFX_66 = 0x01
+PFX_F2 = 0x02
+PFX_F3 = 0x04
+
 
 @dataclass
 class Registers:
-    """The 16 x86-64 general-purpose registers + a few flags."""
-    r: List[int] = field(default_factory=lambda: [0] * 16)
+    """The 16 x86-64 general-purpose registers + a few flags.
+
+    Slot layout: 0..14 are rax..r14, slot 15 is ``r15`` and slot 16 holds
+    the instruction pointer (``REG_RIP``).
+    """
+    r: List[int] = field(default_factory=lambda: [0] * 17)
 
     # EFlags
     cf: int = 0
@@ -153,6 +181,7 @@ class Registers:
 
     def snapshot(self) -> Dict[str, int]:
         out = {REG_NAMES[i]: self.r[i] for i in range(16)}
+        out["rip"] = self.r[REG_RIP]
         out.update({"cf": self.cf, "pf": self.pf, "zf": self.zf,
                     "sf": self.sf, "of": self.of, "df": self.df})
         return out
@@ -220,13 +249,132 @@ class Memory:
 # Emulator
 # ---------------------------------------------------------------------------
 
+class _GuestContext(threading.local):
+    """Thread-local holder for the emulator that is currently running
+    guest code.
+
+    Win32 stubs are ordinary Python functions whose arguments arrive in
+    registers.  A number of them also have to touch the *guest's* own
+    memory -- reading a string buffer, filling an output array,
+    allocating from the guest heap -- and the only way to reach that
+    memory is through the emulator that is currently executing.
+    """
+
+    emulator: Optional["Emulator"] = None
+
+
+_GUEST_CONTEXT = _GuestContext()
+
+
+def current_emulator() -> Optional["Emulator"]:
+    """Return the emulator whose guest code is calling a Win32 stub.
+
+    Returns ``None`` when the stub is invoked outside of any guest
+    execution -- for example straight from a unit test.
+    """
+    return _GUEST_CONTEXT.emulator
+
+
+#: VEX map numbers (the low five bits of the first VEX byte).
+VEX_MAP_0F = 1
+VEX_MAP_0F38 = 2
+VEX_MAP_0F3A = 3
+
+#: 0F-map opcodes that carry an 8-bit immediate.
+_VEX_0F_IMM8 = frozenset({0x0F, 0x70, 0x71, 0x72, 0x73, 0xC2, 0xC4, 0xC5,
+                          0xC6})
+
+# ---------------------------------------------------------------------------
+# Instruction-length tables (x86-64)
+#
+# ``_instruction_length`` is the emulator's *independent* opinion about how
+# long an instruction is.  It is used to cross-check the JIT block emitter,
+# so it has to agree with the interpreter byte for byte.  The tables below
+# encode the x86-64 encoding rules; anything not listed takes the generic
+# "ModR/M and nothing else" path.
+# ---------------------------------------------------------------------------
+
+#: One-byte opcodes with neither a ModR/M byte nor an immediate.
+_NO_MODRM_1 = frozenset({
+    0x06, 0x07, 0x0E, 0x16, 0x17, 0x1E, 0x1F, 0x27, 0x2F, 0x37, 0x3F,
+    0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57,
+    0x58, 0x59, 0x5A, 0x5B, 0x5C, 0x5D, 0x5E, 0x5F,
+    0x60, 0x61,
+    0x6C, 0x6D, 0x6E, 0x6F,
+    0x90, 0x91, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97,
+    0x98, 0x99, 0x9B, 0x9C, 0x9D, 0x9E, 0x9F,
+    0xA4, 0xA5, 0xA6, 0xA7,
+    0xAA, 0xAB, 0xAC, 0xAD, 0xAE, 0xAF,
+    0xC3, 0xC9, 0xCA, 0xCB, 0xCC, 0xCE, 0xCF,
+    0xD7,
+    0xEC, 0xED, 0xEE, 0xEF,
+    0xF1, 0xF4, 0xF5,
+    0xF8, 0xF9, 0xFA, 0xFB, 0xFC, 0xFD,
+})
+
+#: One-byte opcodes with an 8-bit immediate and no ModR/M byte.
+_IMM8_ONLY_1 = frozenset({0x04, 0x0C, 0x14, 0x1C, 0x24, 0x2C, 0x34, 0x3C,
+                           0x6A, 0xA8})
+
+#: One-byte opcodes with a 32-bit immediate and no ModR/M byte.
+_IMM32_ONLY_1 = frozenset({0x05, 0x0D, 0x15, 0x1D, 0x25, 0x2D, 0x35, 0x3D,
+                            0x68, 0xA9})
+
+#: One-byte opcodes with a ModR/M byte and an 8-bit immediate.
+_MODRM_IMM8_1 = frozenset({0x80, 0x82, 0x83, 0xC0, 0xC1, 0xC6, 0x6B})
+
+#: One-byte opcodes with a ModR/M byte and a 32-bit immediate.
+_MODRM_IMM32_1 = frozenset({0x81, 0xC7, 0x69})
+
+#: Two-byte (0F) opcodes with neither a ModR/M byte nor an immediate.
+_NO_MODRM_2 = frozenset({
+    0x05, 0x06, 0x07, 0x08, 0x09, 0x0B, 0x0E,
+    0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x37,
+    0x77,
+    0xA0, 0xA1, 0xA2, 0xA8, 0xA9, 0xAA,
+    0xC8, 0xC9, 0xCA, 0xCB, 0xCC, 0xCD, 0xCE, 0xCF,
+})
+
+#: Two-byte (0F) opcodes with a ModR/M byte and an 8-bit immediate.
+_MODRM_IMM8_2 = frozenset({0x70, 0x71, 0x72, 0x73, 0xA4, 0xAC, 0xBA,
+                            0xC4, 0xC5, 0xC6})
+
+#: 0F 38-map opcodes that carry an 8-bit immediate.
+_0F38_IMM8 = frozenset({0xF0, 0xF1})
+
+#: VEX opcodes that are encoded *without* a ModR/M byte.  VZEROUPPER
+#: (``C5 F8 77``) and VZEROALL (``C5 F8 FC``) are three bytes long; the
+#: byte that follows them belongs to the next instruction.  Treating
+#: them as if they had a ModR/M ate the ``ret`` that terminated the
+#: UCRT's vectorised ``memset`` blocks and made the program fall
+#: through into the 256-byte store loop forever.
+_VEX_NO_MODRM = frozenset({0x77, 0xFC})
+
+
+def _vex_imm_bytes(mm: int, opcode: int) -> int:
+    """Return the number of immediate bytes carried by a VEX instruction.
+
+    Every instruction in the 0F3A map ends with an 8-bit immediate --
+    even the register forms -- so the length calculation has to include
+    it.  Getting this wrong shifts every subsequent instruction by one
+    byte and desynchronises the decoder.
+    """
+    if mm == VEX_MAP_0F3A:
+        return 1
+    if mm == VEX_MAP_0F and opcode in _VEX_0F_IMM8:
+        return 1
+    return 0
+
+
 class Emulator:
     """The minimal x86-64 user-mode emulator."""
 
     def __init__(self, *, code: bytes = b"",
                  base: int = 0x400000,
                  stack_top: int = 0x7FFF_0000,
-                 stack_size: int = 0x40000) -> None:
+                 stack_size: int = 0x40000,
+                 heap_base: int = 0x1000_0000,
+                 heap_size: int = 0x0400_0000) -> None:
         self.regs = Registers()
         self.mem = Memory()
         self.regs.set(REG_RSP, stack_top - 0x100)
@@ -236,6 +384,11 @@ class Emulator:
         self.rip = base
         self.stopped = False
         self.exit_code: int = 0
+        #: XMM/YMM registers.  ``ymm[i]`` holds the full 256-bit value;
+        #: the low 128 bits are the XMM register of the same number.
+        #: A 128-bit write zeroes the upper half, exactly as the
+        #: hardware does (and as ``VZEROUPPER`` relies on).
+        self.ymm: List[int] = [0] * 16
         # Block-JIT cache: ip -> compiled callable that runs the
         # block from start until a control-flow boundary.  Each entry
         # is the (function, length) tuple.  The function takes the
@@ -252,6 +405,50 @@ class Emulator:
         self._thunk_count = 0
         # Stats.
         self.steps = 0
+        # Model of the time-stamp counter (RDTSC).
+        self._tsc = 0
+        # Legacy prefixes seen in front of the current opcode.
+        self._pfx = 0
+        # Guest heap.  ``HeapAlloc`` hands out addresses from this
+        # region so that the guest can actually read and write the
+        # memory it asked for.
+        self.heap_base = heap_base
+        self.heap_size = heap_size
+        self._heap_next = heap_base
+        self._heap_blocks: Dict[int, int] = {}
+
+    # ------------------------------------------------------------------
+    # Guest heap
+    # ------------------------------------------------------------------
+
+    def heap_alloc(self, size: int) -> int:
+        """Allocate ``size`` bytes of guest memory.
+
+        Returns the guest address of the block, or ``0`` when the heap
+        is exhausted.  Blocks are 16-byte aligned and are never reused;
+        that is enough for a compatibility layer and keeps the
+        bookkeeping trivial.
+        """
+        if size < 0:
+            return 0
+        size = (size + 15) & ~15
+        if size == 0:
+            size = 16
+        if self._heap_next + size > self.heap_base + self.heap_size:
+            log.debug("guest heap exhausted (%d bytes)", self.heap_size)
+            return 0
+        addr = self._heap_next
+        self._heap_next += size
+        self._heap_blocks[addr] = size
+        return addr
+
+    def heap_free(self, addr: int) -> bool:
+        """Release a block obtained from :meth:`heap_alloc`."""
+        return self._heap_blocks.pop(addr, None) is not None
+
+    def heap_block_size(self, addr: int) -> int:
+        """Return the size of a heap block, or ``0`` if unknown."""
+        return self._heap_blocks.get(addr, 0)
 
     # ------------------------------------------------------------------
     # Thunk installation
@@ -294,21 +491,44 @@ class Emulator:
             sig = _inspect.signature(callable_)
         except (TypeError, ValueError):
             sig = None
-        if sig is None:
-            result = callable_()
-        else:
-            n_params = len(sig.parameters)
-            if n_params == 0:
+        # Publish the emulator so that a stub which needs to read or
+        # write guest memory can find it through
+        # ``x86_runner.current_emulator()``.
+        previous_emulator = _GUEST_CONTEXT.emulator
+        _GUEST_CONTEXT.emulator = self
+        try:
+            if sig is None:
                 result = callable_()
-            elif n_params == 1:
-                # ``callable_(emu)`` -- still prefer the emulator
-                # over passing any of the registers.
-                result = callable_(self)
             else:
-                # ``callable_(rcx, rdx, r8, r9)`` -- forward the
-                # caller-supplied registers.
-                args = (rcx, rdx, r8, r9)[:n_params]
-                result = callable_(*args)
+                params = list(sig.parameters.values())
+                n_params = len(params)
+                if n_params == 0:
+                    result = callable_()
+                elif (n_params == 1
+                      and params[0].name in ("emu", "emulator")
+                      and params[0].kind
+                      is not _inspect.Parameter.VAR_POSITIONAL):
+                    # The stub explicitly asks for the emulator object
+                    # (for example ``_install_missing_stub``).  Only such
+                    # stubs receive it -- every other stub is a
+                    # Win32-style function whose arguments live in the
+                    # registers.
+                    result = callable_(self)
+                elif (n_params == 1
+                      and params[0].kind
+                      is _inspect.Parameter.VAR_POSITIONAL):
+                    # ``*args`` style stub: hand over every integer
+                    # register.
+                    result = callable_(rcx, rdx, r8, r9)
+                else:
+                    # Win32-style stub: forward the caller-supplied
+                    # registers.  A single-argument API such as
+                    # ``ExitProcess(code)`` must see RCX, not the
+                    # emulator.
+                    args = (rcx, rdx, r8, r9)[:n_params]
+                    result = callable_(*args)
+        finally:
+            _GUEST_CONTEXT.emulator = previous_emulator
         # Place the return value (if it's a Win32-ish integer) in rax.
         if isinstance(result, (int, bool)):
             self.regs.set(0, int(result) & 0xFFFFFFFFFFFFFFFF)
@@ -428,6 +648,20 @@ class Emulator:
             return struct.unpack("<Q", data)[0], 8
         raise EmulatorDecodeError(f"bad imm size {n}")
 
+    def _read_imm32(self, addr: int, rex_w: bool) -> Tuple[int, int]:
+        """Read a 32-bit immediate, sign-extended for 64-bit operands.
+
+        x86-64 always sign-extends the 32-bit immediate of the ALU
+        ``add/or/adc/sbb/and/sub/xor/cmp r, imm32`` forms -- even when
+        REX.W makes the *operand* 64 bits wide.  The immediate itself
+        stays 32 bits, so reading eight of them would swallow the
+        following instruction and desynchronise the decoder.
+        """
+        imm, n = self._read_imm(addr, 4)
+        if rex_w and imm & 0x80000000:
+            imm -= 0x100000000
+        return imm & 0xFFFFFFFFFFFFFFFF, n
+
     def _resolve_rm(self, addr: int, mod: int, rm: int, rex_b: bool,
                     op_size: int = 8) -> Tuple[str, Any, int]:
         kind, val, n = self._decode_modrm(addr, mod, rm, rex_b)
@@ -447,14 +681,326 @@ class Emulator:
 
     _rex: int = 0
 
+    # ------------------------------------------------------------------
+    # VEX / AVX
+    # ------------------------------------------------------------------
+
+    def _vex_operand(self, ip: int, modrm_off: int, mod: int, rm: int,
+                     x_bit: int, b_bit: int) -> Tuple[int, int, bool]:
+        """Decode a VEX ModR/M memory operand.
+
+        Returns ``(effective_address, trailing_bytes, is_register)``.
+        ``effective_address`` is only meaningful when ``is_register`` is
+        ``False``.  The caller must add the trailing bytes to the
+        instruction length.
+        """
+        if mod == 3:
+            return (0, 0, True)
+
+        n = 0
+        disp = 0
+        rip_rel = False
+        base_idx: Optional[int] = None
+        idx = 0
+        scale = 1
+
+        def _disp_bytes(count: int) -> int:
+            if count == 1:
+                return self._signed(self.mem.read_u8(modrm_off + 1 + n), 8)
+            return self._signed(self.mem.read_u32(modrm_off + 1 + n), 32)
+
+        if rm == 4:
+            sib = self.mem.read_u8(modrm_off + 1 + n)
+            n += 1
+            scale = 1 << (sib >> 6)
+            idx = (sib >> 3) & 7
+            base = sib & 7
+            if base == 5 and mod == 0:
+                disp = _disp_bytes(4)
+                n += 4
+                base_idx = None
+            else:
+                base_idx = base
+                if mod == 1:
+                    disp = _disp_bytes(1)
+                    n += 1
+                elif mod == 2:
+                    disp = _disp_bytes(4)
+                    n += 4
+            if x_bit:
+                idx = (idx + 8) & 0xF
+            if b_bit and base_idx is not None:
+                base_idx = (base_idx + 8) & 0xF
+        else:
+            base_idx = rm
+            if b_bit:
+                base_idx = (base_idx + 8) & 0xF
+            if mod == 0 and rm == 5:
+                # RIP-relative.  The base is the address of the *next*
+                # instruction, which the caller knows only after the
+                # length is known -- so we return the displacement and
+                # let the caller add it.
+                disp = _disp_bytes(4)
+                n += 4
+                rip_rel = True
+                base_idx = None
+            elif mod == 1:
+                disp = _disp_bytes(1)
+                n += 1
+            elif mod == 2:
+                disp = _disp_bytes(4)
+                n += 4
+
+        addr = disp
+        if base_idx is not None:
+            addr += self.regs.get(base_idx)
+        if rm == 4 and idx != 4:
+            addr += self.regs.get(idx) * scale
+        # ``rip_rel`` is signalled by returning the raw displacement
+        # with a sentinel the caller detects via the second element.
+        return (addr, n, rip_rel)
+
+    def _decode_vex(self, ip: int) -> None:
+        """Decode and execute one VEX-encoded (AVX) instruction.
+
+        ``ip`` is the address of the VEX prefix byte (``0xC4`` for the
+        three-byte form, ``0xC5`` for the two-byte form).
+
+        The two VEX layouts are::
+
+            C5 [VEX1]          opcode ModRM [SIB] [disp]   (2-byte)
+            C4 [VEX1] [VEX2]   opcode ModRM [SIB] [disp]   (3-byte)
+
+        VEX1 carries the register-extension bits and the map; VEX2
+        carries W, the register-select bits, L and the mandatory
+        prefix.  Note that both VEX bytes store their register bits
+        *inverted* -- ``R=1`` means "extend the register", so a set
+        bit means "do not extend".
+        """
+        b0 = self.mem.read_u8(ip)
+        if b0 == 0xC5:
+            vex1 = self.mem.read_u8(ip + 1)
+            r_bit = 0 if (vex1 & 0x80) else 1
+            vvvv = (~(vex1 >> 3)) & 0xF
+            long = (vex1 >> 2) & 1
+            pp = vex1 & 3
+            mm = 1
+            w = 0
+            x_bit = 0
+            b_bit = 0
+            opcode = self.mem.read_u8(ip + 2)
+            modrm_off = ip + 3
+        else:
+            vex1 = self.mem.read_u8(ip + 1)
+            vex2 = self.mem.read_u8(ip + 2)
+            r_bit = 0 if (vex1 & 0x80) else 1
+            x_bit = 0 if (vex1 & 0x40) else 1
+            b_bit = 0 if (vex1 & 0x20) else 1
+            # The VEX map number is the low five bits of the first VEX
+            # byte (mmmmm): 1 = 0F, 2 = 0F38, 3 = 0F3A.  Reading it as
+            # ``(vex1 >> 2) & 7`` folded the R/X/B bits into the map
+            # and made every 0F38/0F3A instruction lose its immediate
+            # byte, which desynchronised the decoder.
+            mm = vex1 & 0x1F
+            w = (vex2 >> 7) & 1
+            vvvv = (~(vex2 >> 3)) & 0xF
+            long = (vex2 >> 2) & 1
+            pp = vex2 & 3
+            opcode = self.mem.read_u8(ip + 3)
+            modrm_off = ip + 4
+
+        imm_bytes = _vex_imm_bytes(mm, opcode)
+        if mm == VEX_MAP_0F and opcode in _VEX_NO_MODRM:
+            # VZEROUPPER / VZEROALL: no ModR/M byte at all.
+            self.regs.set(REG_RIP, ip + (3 if self.mem.read_u8(ip) == 0xC5
+                                    else 4))
+            return
+        modrm = self.mem.read_u8(modrm_off)
+        mod = (modrm >> 6) & 3
+        reg = ((modrm >> 3) & 7) | (r_bit << 3)
+        rm = modrm & 7
+
+        addr, trailing, rip_rel = self._vex_operand(
+            ip, modrm_off, mod, rm, x_bit, b_bit)
+        # Every 0F3A-map instruction carries an 8-bit immediate (even in
+        # the register form), and a handful of 0F-map opcodes do as
+        # well.  Missing the immediate byte shifts every following
+        # instruction by one and desynchronises the decoder.
+        length = (modrm_off + 1 + trailing + imm_bytes) - ip
+        next_ip = ip + length
+        if rip_rel:
+            addr = next_ip + addr
+
+        is_reg = (mod == 3)
+        self.regs.set(REG_RIP, next_ip)
+
+        # -- helpers -------------------------------------------------
+        def _load(nbytes: int) -> int:
+            return int.from_bytes(self.mem.read(addr, nbytes), "little")
+
+        def _store(value: int, nbytes: int) -> None:
+            mask = (1 << (nbytes * 8)) - 1
+            self.mem.write(addr, (value & mask).to_bytes(nbytes, "little"))
+
+        def _set_vec(index: int, value: int, nbytes: int) -> None:
+            """Write a vector register, zeroing everything above it."""
+            mask = (1 << (nbytes * 8)) - 1
+            self.ymm[index] = value & mask
+
+        # -- 0F map --------------------------------------------------
+        if mm == 1:
+            if opcode in (0x10, 0x11, 0x28, 0x29, 0x6F, 0x7F):
+                # Packed / scalar moves.
+                if opcode in (0x10, 0x11):
+                    if pp == 2:        # F3 -> MOVSS
+                        nbytes = 4
+                    elif pp == 3:      # F2 -> MOVSD
+                        nbytes = 8
+                    else:
+                        nbytes = 16 if not long else 32
+                elif opcode in (0x6F, 0x7F):
+                    # MOVDQA (66) / MOVDQU (F3) -- same width.
+                    nbytes = 16 if not long else 32
+                else:                # MOVAPS
+                    nbytes = 16 if not long else 32
+                if opcode in (0x10, 0x28, 0x6F):
+                    # Load: memory -> vector register.
+                    if is_reg:
+                        src = self.ymm[rm] if rm < 16 else 0
+                        _set_vec(reg, src, nbytes)
+                    else:
+                        _set_vec(reg, _load(nbytes), nbytes)
+                else:
+                    # Store: vector register -> memory.
+                    value = self.ymm[reg]
+                    if is_reg:
+                        self.ymm[rm] = value & ((1 << (nbytes * 8)) - 1)
+                    else:
+                        _store(value, nbytes)
+                return
+
+            if opcode in (0x6E, 0x7A):
+                # VMOVD / VMOVQ -> vector register.
+                if pp == 3:
+                    nbytes = 8
+                elif pp == 1:
+                    nbytes = 4
+                else:
+                    nbytes = 4 if w == 0 else 8
+                if is_reg:
+                    _set_vec(reg, self.regs.get(rm), nbytes)
+                else:
+                    _set_vec(reg, _load(nbytes), nbytes)
+                return
+
+            if opcode == 0x7E:
+                # VMOVD / VMOVQ <- vector register.
+                if pp == 3:
+                    nbytes = 8
+                else:
+                    nbytes = 4
+                value = self.ymm[reg]
+                if is_reg:
+                    self.regs.set(rm, value & ((1 << (nbytes * 8)) - 1))
+                else:
+                    _store(value, nbytes)
+                return
+
+            if opcode == 0xD6:
+                # VMOVQ m64, xmm -- store the low quadword.
+                value = self.ymm[reg]
+                if is_reg:
+                    self.regs.set(rm, value & 0xFFFFFFFFFFFFFFFF)
+                else:
+                    _store(value, 8)
+                return
+
+            if opcode == 0x77 and pp == 0:
+                # VZEROUPPER / VZEROALL.
+                if long:
+                    self.ymm = [0] * 16
+                else:
+                    keep = (1 << 128) - 1
+                    self.ymm = [v & keep for v in self.ymm]
+                return
+
+            if opcode == 0xE7:
+                # VMOVNTDQ m256/128, ymm/xmm -- non-temporal store of the
+                # vector register.  This is the store half of the
+                # CRT's vectorised memset; skipping it would leave the
+                # destination buffer untouched.
+                nbytes = 32 if long else 16
+                value = self.ymm[reg]
+                if is_reg:
+                    self.ymm[rm] = value & ((1 << (nbytes * 8)) - 1)
+                else:
+                    _store(value, nbytes)
+                return
+
+        # -- 0F38 map ------------------------------------------------
+        if mm == 2:
+            if opcode == 0x18:
+                # VBROADCASTSS / VBROADCASTSD / VBROADCASTF128.
+                if pp == 1:
+                    if long:
+                        # Broadcast a 64-bit double into two qwords.
+                        src = _load(8)
+                        self.ymm[reg] = (src | (src << 64)) & \
+                            ((1 << 128) - 1)
+                    else:
+                        # Broadcast a 32-bit float into four dwords.
+                        src = _load(4)
+                        self.ymm[reg] = (src * 0x01010101) & \
+                            ((1 << 128) - 1)
+                elif pp == 2:
+                    # VBROADCASTF128 -- 16 bytes into a 256-bit register.
+                    self.ymm[reg] = _load(16)
+                return
+            if opcode in (0x19, 0x1A):
+                # VBROADCASTI128 (F3 / F2).
+                if pp in (2, 3):
+                    self.ymm[reg] = _load(16)
+                return
+
+        # Unknown VEX opcode: the length is still correct, so we simply
+        # skip the instruction rather than desynchronising the decoder.
+
     def step(self) -> None:
         """Decode and execute one instruction."""
-        ip = self.regs.get(15)
+        ip = self.regs.get(REG_RIP)
         # We use rip-relative addressing via the *current* RIP,
         # which is normally what Intel specifies for a fetch before
         # the next instruction.
         # BUT we read the opcode byte at this address.
         b0 = self.mem.read_u8(ip)
+        # VEX prefixes are decoded as a unit because their length
+        # depends on the prefix bytes themselves.
+        if b0 in (0xC4, 0xC5):
+            self._decode_vex(ip)
+            return
+        # Legacy prefixes (operand/address size, REP/REPNE, LOCK and
+        # the segment overrides) may precede the opcode and a REX
+        # prefix.  They are consumed here so the opcode decoder always
+        # sees a clean stream -- and so the interpreter agrees with the
+        # JIT and with ``_instruction_length`` about where an
+        # instruction starts and ends.
+        rep = False
+        pfx = 0
+        while b0 in (0x66, 0x67, 0xF0, 0xF2, 0xF3,
+                     0x2E, 0x36, 0x3E, 0x26, 0x64, 0x65):
+            if b0 in (0xF2, 0xF3):
+                rep = True
+            if b0 == 0x66:
+                pfx |= PFX_66
+            elif b0 == 0xF2:
+                pfx |= PFX_F2
+            elif b0 == 0xF3:
+                pfx |= PFX_F3
+            ip += 1
+            b0 = self.mem.read_u8(ip)
+        # Remember the prefixes: the SSE instructions need them to tell
+        # MOVSS / MOVSD / MOVUPS apart.
+        self._pfx = pfx
         # Parse (possibly multiple) REX prefixes.  Strict-mode Intel
         # only allows one but MSVC and GCC occasionally emit redundant
         # ones (``40 48 ...``) which CPUs tolerate by letting the last
@@ -477,9 +1023,42 @@ class Emulator:
             self._decode_twobyte(b1, ip, rex, rex_w, rex_r, rex_x, rex_b,
                                   op_size)
             return
+        op_addr = ip
         ip += 1
+        if rep and b0 in self._STRING_OPCODES:
+            # ``rep movs`` / ``rep stos`` -- the CRT's generic memset and
+            # memcpy are built on these, so the repetition has to be
+            # honoured.  One element is executed per step so that the
+            # instruction budget still reflects real work.
+            self._rep_string_op(b0, op_addr, ip, rex, rex_w, rex_r, rex_x,
+                                rex_b, op_size)
+            return
         self._decode_onebyte(b0, ip, rex, rex_w, rex_r, rex_x, rex_b,
                               op_size)
+
+    #: Opcodes that the ``rep`` prefix may repeat.
+    _STRING_OPCODES = frozenset({0xA4, 0xA5, 0xAA, 0xAB,
+                                 0xAC, 0xAD, 0xAE, 0xAF})
+
+    def _rep_string_op(self, op: int, op_addr: int, ip: int, rex: int,
+                       rex_w: int, rex_r: int, rex_x: int, rex_b: int,
+                       op_size: int) -> None:
+        """Execute one iteration of a ``rep``-prefixed string operation.
+
+        ``RCX`` is the repeat counter; it is decremented after every
+        element.  When it reaches zero the instruction completes and
+        RIP advances past the opcode.
+        """
+        count = self.regs.get(REG_RCX)
+        if count == 0:
+            self.regs.set(REG_RIP, ip)
+            return
+        self._decode_onebyte(op, ip, rex, rex_w, rex_r, rex_x, rex_b,
+                              op_size)
+        self.regs.set(REG_RCX, (count - 1) & 0xFFFFFFFFFFFFFFFF)
+        # Re-execute the very same instruction (prefix included) until
+        # the counter runs out.
+        self.regs.set(REG_RIP, op_addr)
 
     def _decode_onebyte(self, op: int, ip: int, rex: int, rex_w: int,
                          rex_r: int, rex_x: int, rex_b: int,
@@ -488,14 +1067,14 @@ class Emulator:
         if 0x50 <= op <= 0x57:
             reg = op - 0x50 + rex_b * 8
             self._push(self.regs.get(reg))
-            self.regs.set(15, ip)
+            self.regs.set(REG_RIP, ip)
             return
         # 58-5F pop reg
         if 0x58 <= op <= 0x5F:
             reg = op - 0x58 + rex_b * 8
             v = self._pop()
             self.regs.set(reg, v)
-            self.regs.set(15, ip)
+            self.regs.set(REG_RIP, ip)
             return
         # B0-B7 mov r8, imm8
         if 0xB0 <= op <= 0xB7:
@@ -507,18 +1086,18 @@ class Emulator:
                 self.regs.set(reg, (old & ~0xFF) | imm)
             else:
                 self.regs.set(reg, imm)
-            self.regs.set(15, ip + 1)
+            self.regs.set(REG_RIP, ip + 1)
             return
         # B8-BF mov reg, imm (size = op_size)
         if 0xB8 <= op <= 0xBF:
             reg = op - 0xB8 + rex_b * 8
             imm, n = self._read_imm(ip, op_size)
             self.regs.set(reg, imm)
-            self.regs.set(15, ip + n)
+            self.regs.set(REG_RIP, ip + n)
             return
         if op == 0xC3:
             # ret -- pop RIP.
-            self.regs.set(15, self._pop())
+            self.regs.set(REG_RIP, self._pop())
             return
         if op == 0xC8:
             # enter imm16, imm8 -- undefined in long mode; we treat
@@ -531,87 +1110,51 @@ class Emulator:
             self.regs.set(REG_RSP,
                           (self.regs.get(REG_RSP) - size)
                           & 0xFFFFFFFFFFFFFFFF)
-            self.regs.set(15, ip + 4)
+            self.regs.set(REG_RIP, ip + 3)
             return
         if op == 0x60:
             # 0x60 = PUSHAD in 32-bit mode; in 64-bit (long) mode the
             # opcode is undefined.  Some Win10 binaries emit it as
             # padding/junk, so just advance past it like a NOP.
-            self.regs.set(15, ip)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0x61:
             # 0x61 = POPAD -- same undefined-in-long-mode treatment.
-            self.regs.set(15, ip)
+            self.regs.set(REG_RIP, ip)
             return
         if op in (0xE0, 0xE1, 0xE2, 0xE3):
             # LOOPNE/LOOPE/LOOP/JECXZ -- 32-bit-only instructions
             # (invalid in long mode).  Some Win64 binaries that are
             # compiled for IA64 and shipped in the CRT keep these as
             # relic bytes.  Skip the imm8 displacement.
-            self.regs.set(15, ip + 1)
-            return
-        if op == 0xC4:
-            # VEX 3-byte prefix (0xC4 vex1 vex2 opcode modrm...).
-            # Layout: ip+0 = 0xC4, ip+1 = VEX byte 1, ip+2 = VEX
-            # byte 2, ip+3 = opcode, ip+4 = ModR/M.
-            modrm = self.mem.read_u8(ip + 4)
-            mod = (modrm >> 6) & 3
-            rm = modrm & 7
-            base = 5
-            if mod == 1:
-                base += 1
-            elif mod == 2:
-                base += 4
-            elif mod == 0 and rm == 4:
-                base += 1    # SIB
-            elif mod == 0 and rm == 5:
-                base += 4    # disp32
-            self.regs.set(15, ip + base)
-            return
-        if op == 0xC5:
-            # VEX 2-byte prefix (0xC5 vex opcode modrm...).
-            # Layout: ip+0 = 0xC5, ip+1 = VEX byte, ip+2 = opcode,
-            # ip+3 = ModR/M.
-            modrm = self.mem.read_u8(ip + 3)
-            mod = (modrm >> 6) & 3
-            rm = modrm & 7
-            base = 4
-            if mod == 1:
-                base += 1
-            elif mod == 2:
-                base += 4
-            elif mod == 0 and rm == 4:
-                base += 1
-            elif mod == 0 and rm == 5:
-                base += 4
-            self.regs.set(15, ip + base)
+            self.regs.set(REG_RIP, ip + 1)
             return
         if op == 0xC2:
             # ret imm16 -- pop RIP then add imm16 to rsp (callee stack cleanup).
             imm, _ = self._read_imm(ip, 2)
-            self.regs.set(15, self._pop())
+            self.regs.set(REG_RIP, self._pop())
             self.regs.set(REG_RSP, self.regs.get(REG_RSP) + imm)
             return
         if op == 0x68:
             # push imm32 (sign-extended to 64 bits in 64-bit mode).
             imm, _ = self._read_imm(ip, 4)
             self._push(self._signed(imm, 32))
-            self.regs.set(15, ip + 4)
+            self.regs.set(REG_RIP, ip + 4)
             return
         if op == 0x6A:
             # push imm8 (sign-extended).
             imm, _ = self._read_imm(ip, 1)
             self._push(self._signed(imm, 8))
-            self.regs.set(15, ip + 1)
+            self.regs.set(REG_RIP, ip + 1)
             return
         if op == 0xC9:
             # leave: rsp = rbp; pop rbp.
             self.regs.set(REG_RSP, self.regs.get(REG_RBP))
             self.regs.set(REG_RBP, self._pop())
-            self.regs.set(15, ip)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0x90:
-            self.regs.set(15, ip)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0x9E:  # SAHF
             ah = (self.regs.get(REG_RAX) >> 8) & 0xFF
@@ -619,18 +1162,20 @@ class Emulator:
             self.regs.pf = (ah >> 2) & 0x01
             self.regs.zf = (ah >> 6) & 0x01
             self.regs.sf = (ah >> 7) & 0x01
-            self.regs.set(15, ip + 1)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0xA0:
-            # mov al, moffs8 -- load byte from absolute 16-bit offset.
-            moffs = struct.unpack("<H", self.mem.read(ip, 2))[0]
+            # mov al, moffs8 -- load byte from an absolute address.
+            # In 64-bit mode the moffs field is a full 64-bit address.
+            moffs = struct.unpack("<Q", self.mem.read(ip, 8))[0]
             self.regs.set(REG_RAX, (self.regs.get(REG_RAX) & ~0xFF)
                           | self.mem.read_u8(moffs))
-            self.regs.set(15, ip + 2)
+            self.regs.set(REG_RIP, ip + 8)
             return
         if op == 0xA1:
             # mov ax/eax/rax, moffs -- load word/dword/qword.
-            moffs = struct.unpack("<H", self.mem.read(ip, 2))[0]
+            # In 64-bit mode the moffs field is a full 64-bit address.
+            moffs = struct.unpack("<Q", self.mem.read(ip, 8))[0]
             if op_size == 8:
                 self.regs.set(REG_RAX, self.mem.read_u64(moffs))
             elif op_size == 4:
@@ -640,24 +1185,26 @@ class Emulator:
             else:
                 self.regs.set(REG_RAX, (self.regs.get(REG_RAX) & ~0xFFFF)
                               | self.mem.read_u16(moffs))
-            self.regs.set(15, ip + 2)
+            self.regs.set(REG_RIP, ip + 8)
             return
         if op == 0xA2:
-            # mov moffs8, al -- store byte to absolute 16-bit offset.
-            moffs = struct.unpack("<H", self.mem.read(ip, 2))[0]
+            # mov moffs8, al -- store byte to an absolute address.
+            # In 64-bit mode the moffs field is a full 64-bit address.
+            moffs = struct.unpack("<Q", self.mem.read(ip, 8))[0]
             self.mem.write_u8(moffs, self.regs.get(REG_RAX) & 0xFF)
-            self.regs.set(15, ip + 2)
+            self.regs.set(REG_RIP, ip + 8)
             return
         if op == 0xA3:
             # mov moffs, ax/eax/rax -- store word/dword/qword.
-            moffs = struct.unpack("<H", self.mem.read(ip, 2))[0]
+            # In 64-bit mode the moffs field is a full 64-bit address.
+            moffs = struct.unpack("<Q", self.mem.read(ip, 8))[0]
             if op_size == 8:
                 self.mem.write_u64(moffs, self.regs.get(REG_RAX))
             elif op_size == 4:
                 self.mem.write_u32(moffs, self.regs.get(REG_RAX) & 0xFFFFFFFF)
             else:
                 self.mem.write_u16(moffs, self.regs.get(REG_RAX) & 0xFFFF)
-            self.regs.set(15, ip + 2)
+            self.regs.set(REG_RIP, ip + 8)
             return
         if op == 0x9F:  # LAHF
             # movsb/movsw/movsd/movsq -- copy [rsi] to [rdi] with df
@@ -675,7 +1222,7 @@ class Emulator:
                 step = -step
             self.regs.set(REG_RDI, (rdi + step) & 0xFFFFFFFFFFFFFFFF)
             self.regs.set(REG_RSI, (rsi + step) & 0xFFFFFFFFFFFFFFFF)
-            self.regs.set(15, ip)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0xAA:
             # stosb/stosq -- store AL/RAX to [rdi].  Size is 1 in
@@ -691,7 +1238,7 @@ class Emulator:
             if self.regs.df:
                 step = -step
             self.regs.set(REG_RDI, (rdi + step) & 0xFFFFFFFFFFFFFFFF)
-            self.regs.set(15, ip)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0xAB:
             # stosd/stosq -- store EAX/RAX to [rdi].  Operand size
@@ -707,7 +1254,7 @@ class Emulator:
             if self.regs.df:
                 step = -step
             self.regs.set(REG_RDI, (rdi + step) & 0xFFFFFFFFFFFFFFFF)
-            self.regs.set(15, ip)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0xAC:
             # lodsb/lodsq -- load [rsi] into AL/RAX.
@@ -724,7 +1271,7 @@ class Emulator:
             if self.regs.df:
                 step = -step
             self.regs.set(REG_RSI, (rsi + step) & 0xFFFFFFFFFFFFFFFF)
-            self.regs.set(15, ip)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0xAD:
             # lodsd/lodsq -- load [rsi] into EAX/RAX.
@@ -741,7 +1288,7 @@ class Emulator:
             if self.regs.df:
                 step = -step
             self.regs.set(REG_RSI, (rsi + step) & 0xFFFFFFFFFFFFFFFF)
-            self.regs.set(15, ip)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0xAE:
             # scasb/scasq -- compare AL/RAX with [rdi].
@@ -758,7 +1305,7 @@ class Emulator:
             if self.regs.df:
                 step = -step
             self.regs.set(REG_RDI, (rdi + step) & 0xFFFFFFFFFFFFFFFF)
-            self.regs.set(15, ip)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0xA6:
             # cmpsb -- compare [rsi] with [rdi].
@@ -770,7 +1317,7 @@ class Emulator:
                 step = -step
             self.regs.set(REG_RSI, (rsi + step) & 0xFFFFFFFFFFFFFFFF)
             self.regs.set(REG_RDI, (rdi + step) & 0xFFFFFFFFFFFFFFFF)
-            self.regs.set(15, ip)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0xA7:
             # cmpsd (compare [rsi] with [rdi], quad in 64-bit mode).
@@ -789,127 +1336,127 @@ class Emulator:
                 step = -step
             self.regs.set(REG_RSI, (rsi + step) & 0xFFFFFFFFFFFFFFFF)
             self.regs.set(REG_RDI, (rdi + step) & 0xFFFFFFFFFFFFFFFF)
-            self.regs.set(15, ip)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0x9F:  # LAHF
             ah |= (self.regs.zf & 0x01) << 6
             ah |= (self.regs.sf & 0x01) << 7
             self.regs.set(REG_RAX, (self.regs.get(REG_RAX) & ~0xFF00) | (ah << 8))
-            self.regs.set(15, ip + 1)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0x6C:
             # insb -- port I/O; we have no hardware emulation, so this
             # is a no-op (the caller does not check the byte).
-            self.regs.set(15, ip + 1)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0x6D:
             # insw/insd
-            self.regs.set(15, ip + 1)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0x6E:
             # outsb -- port I/O; no-op.
-            self.regs.set(15, ip + 1)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0x6F:
             # outsw/outsd
-            self.regs.set(15, ip + 1)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0xEC:
             # in al, dx
-            self.regs.set(15, ip + 1)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0xED:
             # in eax, dx
-            self.regs.set(15, ip + 1)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0xEE:
             # out dx, al
-            self.regs.set(15, ip + 1)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0xEF:
             # out dx, eax
-            self.regs.set(15, ip + 1)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0xE4:
             # in al, imm8
-            self.regs.set(15, ip + 2)
+            self.regs.set(REG_RIP, ip + 1)
             return
         if op == 0xE5:
             # in eax, imm8
-            self.regs.set(15, ip + 2)
+            self.regs.set(REG_RIP, ip + 1)
             return
         if op == 0xE6:
             # out imm8, al
-            self.regs.set(15, ip + 2)
+            self.regs.set(REG_RIP, ip + 1)
             return
         if op == 0xE7:
             # out imm8, eax
-            self.regs.set(15, ip + 2)
+            self.regs.set(REG_RIP, ip + 1)
             return
         if op == 0xF2:
             # REP prefix (F2 or F3) -- simplest interpretation: ignore
             # the prefix and decode the next instruction.  This is
             # safe for ``repz retn`` etc.
-            self.regs.set(15, ip)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0xF3:
             # REP / REPZ (3) prefix -- ignore.
-            self.regs.set(15, ip)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0xF0:
             # LOCK prefix -- ignore (we are single-threaded).
-            self.regs.set(15, ip)
+            self.regs.set(REG_RIP, ip)
             return
         if op in (0x26, 0x2E, 0x36, 0x3E, 0x64, 0x65):
             # Segment override prefixes -- in flat 64-bit mode, ignore.
-            self.regs.set(15, ip)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0x66:
             # Operand-size prefix -- ignored for our 64-bit decoder.
-            self.regs.set(15, ip)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0x67:
             # Address-size prefix -- ignored for our 64-bit decoder.
-            self.regs.set(15, ip)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0xF8:
             # clc
             self.regs.cf = 0
-            self.regs.set(15, ip + 1)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0xF9:
             # stc
             self.regs.cf = 1
-            self.regs.set(15, ip + 1)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0xFC:
             # cld
             self.regs.df = 0
-            self.regs.set(15, ip + 1)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0xFD:
             # std
             self.regs.df = 1
-            self.regs.set(15, ip + 1)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0xCC:
             # int 3 - signal breakpoint.  If the address is a
             # registered thunk, dispatch it; otherwise treat as
             # a debugging-style no-op (some Win10 PEs emit int3 as
             # padding between functions).
-            cur_rip = self.regs.get(15)
+            cur_rip = self.regs.get(REG_RIP)
             if cur_rip in self._thunks:
                 self._invoke_thunk(cur_rip)
                 return
-            self.regs.set(15, ip)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0xCD:
             # int imm8 -- software interrupt (DOS/Win16 only).  Skip.
-            self.regs.set(15, ip + 2)
+            self.regs.set(REG_RIP, ip + 1)
             return
         if op == 0xF1:
             # int1 / icebp -- skip.
-            self.regs.set(15, ip + 1)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0xF4:
             # hlt -- terminate cleanly.
@@ -918,25 +1465,24 @@ class Emulator:
         if op == 0xE9:
             disp, _ = self._read_imm(ip, 4)
             target = (ip + 4) + self._signed(disp, 32)
-            self.regs.set(15, target)
+            self.regs.set(REG_RIP, target)
             return
         if op == 0xEA:
-            # jmp far ptr -- in 64-bit flat mode the segment selector
-            # is ignored, so we just jump to the absolute offset.
-            offset = struct.unpack("<Q", self.mem.read(ip, 8))[0]
-            self.regs.set(15, offset)
+            # jmp far ptr -- undefined in 64-bit mode.  Treat it as a
+            # seven-byte no-op so the decoder stays in sync.
+            self.regs.set(REG_RIP, ip + 6)
             return
         if op == 0xE8:
             # call near rel32 -- push return address then jump.
             disp, _ = self._read_imm(ip, 4)
             target = (ip + 4) + self._signed(disp, 32)
             self._push(ip + 4)
-            self.regs.set(15, target)
+            self.regs.set(REG_RIP, target)
             return
         if op == 0xEB:
             disp, _ = self._read_imm(ip, 1)
             target = (ip + 1) + self._signed(disp, 8)
-            self.regs.set(15, target)
+            self.regs.set(REG_RIP, target)
             return
         # 70-7F short conditional jumps
         if 0x70 <= op <= 0x7F:
@@ -976,9 +1522,9 @@ class Emulator:
             elif op == 0x7F:    # jg
                 taken = self.regs.zf == 0 and self.regs.sf == self.regs.of
             if taken:
-                self.regs.set(15, target)
+                self.regs.set(REG_RIP, target)
             else:
-                self.regs.set(15, ip + 1)
+                self.regs.set(REG_RIP, ip + 1)
             return
         # 24/34/2C/3C AL/AX/EAX op imm8
         if op in (0x24, 0x34, 0x2C, 0x3C):
@@ -993,7 +1539,7 @@ class Emulator:
             elif op == 0x3C:
                 self.regs.set(REG_RAX, (old & ~0xFF) | ((old - imm) & 0xFF))
                 self.regs.zf = 1 if (old & 0xFF) == imm else 0
-            self.regs.set(15, ip + n)
+            self.regs.set(REG_RIP, ip + n)
             return
         # ModR/M byte required for most remaining instructions.
         modrm = self.mem.read_u8(ip)
@@ -1018,7 +1564,7 @@ class Emulator:
             else:
                 self.mem.write(val, struct.pack("<H",
                             self.regs.get(op_reg) & 0xFFFF))
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x88:
             # mov r/m8, r8 (byte form)
@@ -1029,7 +1575,7 @@ class Emulator:
                               (self.regs.get(val) & ~0xFF) | byte_val)
             else:
                 self.mem.write_u8(val, byte_val)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x8A:
             # mov r8, r/m8 (byte form)
@@ -1040,7 +1586,7 @@ class Emulator:
                 src = self.mem.read_u8(val)
             self.regs.set(op_reg,
                           (self.regs.get(op_reg) & ~0xFF) | src)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x8B:
             # mov r, r/m
@@ -1056,7 +1602,7 @@ class Emulator:
             else:
                 src = struct.unpack("<H", self.mem.read(val, 2))[0]
             self.regs.set(op_reg, src)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x01:
             # add r/m, reg
@@ -1070,7 +1616,7 @@ class Emulator:
                 tgt = self.mem.read_u64(val)
                 res = (tgt + src) & 0xFFFFFFFFFFFFFFFF
                 self.mem.write_u64(val, res)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x00:
             # add r/m8, r8
@@ -1082,7 +1628,7 @@ class Emulator:
                 self.regs.set(val, (self.regs.get(val) & ~0xFF) | res)
             elif kind == "mem8" or kind == "mem":
                 self.mem.write_u8(val, res & 0xFF)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x02:
             # add r8, r/m8
@@ -1095,7 +1641,7 @@ class Emulator:
             elif kind == "mem8" or kind == "mem":
                 cur_mem = self.mem.read_u8(val)
                 self.mem.write_u8(val, (cur_mem + cur) & 0xFF)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x03:
             # add r, r/m
@@ -1108,7 +1654,7 @@ class Emulator:
                 src = self.mem.read_u32(val)
             self.regs.set(op_reg,
                           (self.regs.get(op_reg) + src) & ((1 << (op_size * 8)) - 1))
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x29:
             # sub r/m, r
@@ -1121,7 +1667,7 @@ class Emulator:
                 tgt = self.regs.get(val)
                 res = (tgt - self.regs.get(op_reg)) & ((1 << (op_size * 8)) - 1)
                 self.regs.set(val, res)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x09:
             # or r/m, r
@@ -1135,7 +1681,7 @@ class Emulator:
                 self.mem.write_u32(val,
                                     self.mem.read_u32(val)
                                     | (self.regs.get(op_reg) & 0xFFFFFFFF))
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x0B:
             # or r, r/m
@@ -1148,7 +1694,7 @@ class Emulator:
                 src = self.mem.read_u32(val)
             mask = (1 << (op_size * 8)) - 1
             self.regs.set(op_reg, (self.regs.get(op_reg) | src) & mask)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x2B:
             # sub r, r/m
@@ -1159,7 +1705,7 @@ class Emulator:
                 src = self.mem.read_u64(val)
             self.regs.set(op_reg,
                           (self.regs.get(op_reg) - src) & ((1 << (op_size * 8)) - 1))
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x11:
             # adc r/m, r
@@ -1181,7 +1727,7 @@ class Emulator:
                        + self.regs.cf) & 0xFFFFFFFF
                 self._cmp_arith(tgt, self.regs.get(op_reg), res, op_size)
                 self.mem.write_u32(val, res)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x13:
             # adc r, r/m
@@ -1196,16 +1742,16 @@ class Emulator:
             new = (self.regs.get(op_reg) + src + self.regs.cf) & mask
             self._cmp_arith(self.regs.get(op_reg), src, new, op_size)
             self.regs.set(op_reg, new)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x15:
             # adc eax, imm32 (or rax with REX.W)
-            imm, _ = self._read_imm(ip, 4)
+            imm, _ = self._read_imm32(ip, rex_w)
             mask = (1 << (op_size * 8)) - 1
             new = (self.regs.get(op_reg) + imm + self.regs.cf) & mask
             self._cmp_arith(self.regs.get(op_reg), imm, new, op_size)
             self.regs.set(op_reg, new)
-            self.regs.set(15, ip + 4)
+            self.regs.set(REG_RIP, ip + 4)
             return
         if op == 0x19:
             # sbb r/m, r
@@ -1227,7 +1773,7 @@ class Emulator:
                        - self.regs.cf) & 0xFFFFFFFF
                 self._cmp_arith(tgt, self.regs.get(op_reg), res, op_size)
                 self.mem.write_u32(val, res)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x1B:
             # sbb r, r/m
@@ -1242,25 +1788,25 @@ class Emulator:
             new = (self.regs.get(op_reg) - src - self.regs.cf) & mask
             self._cmp_arith(self.regs.get(op_reg), src, new, op_size)
             self.regs.set(op_reg, new)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x1D:
             # sbb eax, imm32
-            imm, _ = self._read_imm(ip, 4)
+            imm, _ = self._read_imm32(ip, rex_w)
             mask = (1 << (op_size * 8)) - 1
             new = (self.regs.get(op_reg) - imm - self.regs.cf) & mask
             self._cmp_arith(self.regs.get(op_reg), imm, new, op_size)
             self.regs.set(op_reg, new)
-            self.regs.set(15, ip + 4)
+            self.regs.set(REG_RIP, ip + 4)
             return
         if op == 0x0D:
             # or eax, imm32 (or rax with REX.W)
-            imm, _ = self._read_imm(ip, 4)
+            imm, _ = self._read_imm32(ip, rex_w)
             mask = (1 << (op_size * 8)) - 1
             self.regs.set(op_reg, (self.regs.get(op_reg) | imm) & mask)
             self.regs.cf = 0
             self.regs.of = 0
-            self.regs.set(15, ip + 4)
+            self.regs.set(REG_RIP, ip + 4)
             return
         if op == 0x0C:
             # or al, imm8
@@ -1268,7 +1814,7 @@ class Emulator:
             self.regs.set(REG_RAX, (self.regs.get(REG_RAX) & ~0xFF) | imm)
             self.regs.cf = 0
             self.regs.of = 0
-            self.regs.set(15, ip + 1)
+            self.regs.set(REG_RIP, ip + 1)
             return
         if op == 0x31:
             # xor r/m, r
@@ -1281,7 +1827,7 @@ class Emulator:
                 tgt = self.regs.get(val)
                 res = tgt ^ self.regs.get(op_reg)
                 self.regs.set(val, res)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x33:
             # xor r, r/m
@@ -1291,7 +1837,7 @@ class Emulator:
             else:
                 src = self.mem.read_u64(val)
             self.regs.set(op_reg, self.regs.get(op_reg) ^ src)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x32:
             # xor r/m8, r8
@@ -1305,7 +1851,7 @@ class Emulator:
                 self.mem.write_u8(val, res & 0xFF)
             else:
                 self.regs.set(op_reg, (self.regs.get(op_reg) & ~0xFF) | res)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x21:
             # and r/m32, r32
@@ -1322,66 +1868,66 @@ class Emulator:
                 self.mem.write_u64(val, res)
             else:
                 self.mem.write_u32(val, res & 0xFFFFFFFF)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x26:
             # (segment prefix, handled elsewhere -- but a bare 0x26
             # reaching here means we mis-decoded; treat as NOP.)
-            self.regs.set(15, ip)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0x3D:
             # cmp eax, imm32 (or rax, imm32 with REX.W)
-            imm, n = self._read_imm(ip, 4 if not rex_w else 8)
+            imm, n = self._read_imm32(ip, rex_w)
             self._cmp(self.regs.get(REG_RAX), imm, op_size)
-            self.regs.set(15, ip + n)
+            self.regs.set(REG_RIP, ip + n)
             return
         if op == 0x05:
             # add eax, imm32 (or rax, imm32 with REX.W)
-            imm, n = self._read_imm(ip, 4 if not rex_w else 8)
+            imm, n = self._read_imm32(ip, rex_w)
             mask = (1 << (op_size * 8)) - 1
             old = self.regs.get(REG_RAX)
             new = (old + imm) & mask
             self.regs.set(REG_RAX, new)
             self._cmp_arith(old, imm, new, op_size)
-            self.regs.set(15, ip + n)
+            self.regs.set(REG_RIP, ip + n)
             return
         if op == 0x0D:
             # or eax, imm32 (or rax with REX.W)
-            imm, n = self._read_imm(ip, 4 if not rex_w else 8)
+            imm, n = self._read_imm32(ip, rex_w)
             mask = (1 << (op_size * 8)) - 1
             self.regs.set(REG_RAX, (self.regs.get(REG_RAX) | imm) & mask)
             self.regs.cf = 0
             self.regs.of = 0
-            self.regs.set(15, ip + n)
+            self.regs.set(REG_RIP, ip + n)
             return
         if op == 0x25:
             # and eax, imm32 (or rax with REX.W)
-            imm, n = self._read_imm(ip, 4 if not rex_w else 8)
+            imm, n = self._read_imm32(ip, rex_w)
             self._cmp(self.regs.get(REG_RAX), imm, op_size)
             mask = (1 << (op_size * 8)) - 1
             self.regs.set(REG_RAX, (self.regs.get(REG_RAX) & imm) & mask)
             self.regs.cf = 0
             self.regs.of = 0
-            self.regs.set(15, ip + n)
+            self.regs.set(REG_RIP, ip + n)
             return
         if op == 0x2D:
             # sub eax, imm32 (or rax with REX.W)
-            imm, n = self._read_imm(ip, 4 if not rex_w else 8)
+            imm, n = self._read_imm32(ip, rex_w)
             mask = (1 << (op_size * 8)) - 1
             old = self.regs.get(REG_RAX)
             new = (old - imm) & mask
             self.regs.set(REG_RAX, new)
             self._cmp_arith(old, imm, new, op_size)
-            self.regs.set(15, ip + n)
+            self.regs.set(REG_RIP, ip + n)
             return
         if op == 0x35:
             # xor eax, imm32 (or rax with REX.W)
-            imm, n = self._read_imm(ip, 4 if not rex_w else 8)
+            imm, n = self._read_imm32(ip, rex_w)
             mask = (1 << (op_size * 8)) - 1
             self.regs.set(REG_RAX, (self.regs.get(REG_RAX) ^ imm) & mask)
             self.regs.cf = 0
             self.regs.of = 0
-            self.regs.set(15, ip + n)
+            self.regs.set(REG_RIP, ip + n)
             return
         if op == 0x3B:
             # cmp r, r/m
@@ -1391,14 +1937,14 @@ class Emulator:
             else:
                 src = self.mem.read_u64(val)
             self._cmp(self.regs.get(op_reg), src, op_size)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x84:
             # test r/m8, r8
             kind, val, n = self._resolve_rm(rm_addr, mod, rm, rex_b, 1)
             src = (self.regs.get(val) & 0xFF) if kind == "reg" else self.mem.read_u8(val)
-            self._cmp(self.regs.get(op_reg) & 0xFF, src, 1)
-            self.regs.set(15, rm_addr + n)
+            self._test(self.regs.get(op_reg) & 0xFF, src, 1)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x8C:
             # mov r/m, sreg -- in flat 64-bit mode segment registers
@@ -1408,7 +1954,7 @@ class Emulator:
                 self.regs.set(val, 0)
             else:
                 self.mem.write_u16(val, 0)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0xFE:
             # Byte inc/dec: /0 inc r/m8, /1 dec r/m8.
@@ -1427,7 +1973,7 @@ class Emulator:
                 self.regs.set(val, (self.regs.get(val) & ~0xFF) | res)
             else:
                 self.mem.write_u8(val, res & 0xFF)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         # NOTE: The 0xFF handler is consolidated later in this function
         # (see "Group 5 unified handler" below).  Keeping a stub here
@@ -1443,8 +1989,8 @@ class Emulator:
                 src = self.mem.read_u64(val)
             else:
                 src = self.mem.read_u32(val)
-            self._cmp(self.regs.get(op_reg), src, op_size)
-            self.regs.set(15, rm_addr + n)
+            self._test(self.regs.get(op_reg), src, op_size)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x87:
             # xchg r, r/m
@@ -1465,19 +2011,19 @@ class Emulator:
                 self.mem.write_u32(val, r)
                 # The high 32 bits of the register are zeroed on 32-bit xchg.
                 self.regs.set(op_reg, m & 0xFFFFFFFF)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0xA8:
             # test al, imm8
             imm, _ = self._read_imm(ip, 1)
-            self._cmp(self.regs.get(op_reg) & 0xFF, imm, 1)
-            self.regs.set(15, ip + 1)
+            self._test(self.regs.get(op_reg) & 0xFF, imm, 1)
+            self.regs.set(REG_RIP, ip + 1)
             return
         if op == 0xA9:
             # test eax, imm32 (or rax with REX.W)
-            imm, _ = self._read_imm(ip, 4)
-            self._cmp(self.regs.get(op_reg), imm, op_size)
-            self.regs.set(15, ip + 4)
+            imm, _ = self._read_imm32(ip, rex_w)
+            self._test(self.regs.get(op_reg), imm, op_size)
+            self.regs.set(REG_RIP, ip + 4)
             return
         if op == 0x39:
             # cmp r/m, r
@@ -1487,7 +2033,7 @@ class Emulator:
             else:
                 tgt = self.mem.read_u64(val)
             self._cmp(tgt, self.regs.get(op_reg), op_size)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x22:
             # and r8, r/m8 (8-bit)
@@ -1495,7 +2041,7 @@ class Emulator:
             src = (self.regs.get(val) & 0xFF) if kind == "reg" else self.mem.read_u8(val)
             res = (self.regs.get(op_reg) & 0xFF) & src
             self.regs.set(op_reg, (self.regs.get(op_reg) & ~0xFF) | res)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x20:
             # and r/m8, r8 (8-bit)
@@ -1507,7 +2053,7 @@ class Emulator:
             else:
                 tgt = self.mem.read_u8(val)
                 self.mem.write_u8(val, tgt & (self.regs.get(op_reg) & 0xFF))
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x08:
             # or r/m8, r8 (8-bit)
@@ -1519,7 +2065,7 @@ class Emulator:
             else:
                 tgt = self.mem.read_u8(val)
                 self.mem.write_u8(val, tgt | (self.regs.get(op_reg) & 0xFF))
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x10:
             # adc r/m8, r8 (8-bit)
@@ -1534,7 +2080,7 @@ class Emulator:
                 res = (tgt + (self.regs.get(op_reg) & 0xFF)
                        + self.regs.cf) & 0xFF
                 self.mem.write_u8(val, res)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x12:
             # adc r8, r/m8 (8-bit)
@@ -1542,7 +2088,7 @@ class Emulator:
             src = (self.regs.get(val) & 0xFF) if kind == "reg" else self.mem.read_u8(val)
             res = ((self.regs.get(op_reg) & 0xFF) + src + self.regs.cf) & 0xFF
             self.regs.set(op_reg, (self.regs.get(op_reg) & ~0xFF) | res)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x18:
             # sbb r/m8, r8 (8-bit)
@@ -1555,7 +2101,7 @@ class Emulator:
                 tgt = self.mem.read_u8(val)
                 res = (tgt - (self.regs.get(op_reg) & 0xFF) - self.regs.cf) & 0xFF
                 self.mem.write_u8(val, res)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x1A:
             # sbb r8, r/m8 (8-bit)
@@ -1563,7 +2109,7 @@ class Emulator:
             src = (self.regs.get(val) & 0xFF) if kind == "reg" else self.mem.read_u8(val)
             res = ((self.regs.get(op_reg) & 0xFF) - src - self.regs.cf) & 0xFF
             self.regs.set(op_reg, (self.regs.get(op_reg) & ~0xFF) | res)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x28:
             # sub r/m8, r8 (8-bit)
@@ -1576,7 +2122,7 @@ class Emulator:
                 tgt = self.mem.read_u8(val)
                 self.mem.write_u8(val,
                                   (tgt - (self.regs.get(op_reg) & 0xFF)) & 0xFF)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x2A:
             # sub r8, r/m8 (8-bit)
@@ -1584,7 +2130,7 @@ class Emulator:
             src = (self.regs.get(val) & 0xFF) if kind == "reg" else self.mem.read_u8(val)
             res = ((self.regs.get(op_reg) & 0xFF) - src) & 0xFF
             self.regs.set(op_reg, (self.regs.get(op_reg) & ~0xFF) | res)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x30:
             # xor r/m8, r8 (8-bit)
@@ -1596,7 +2142,7 @@ class Emulator:
             else:
                 tgt = self.mem.read_u8(val)
                 self.mem.write_u8(val, tgt ^ (self.regs.get(op_reg) & 0xFF))
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x32:
             # xor r8, r/m8 (8-bit)
@@ -1604,21 +2150,21 @@ class Emulator:
             src = (self.regs.get(val) & 0xFF) if kind == "reg" else self.mem.read_u8(val)
             res = ((self.regs.get(op_reg) & 0xFF) ^ src) & 0xFF
             self.regs.set(op_reg, (self.regs.get(op_reg) & ~0xFF) | res)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x38:
             # cmp r/m8, r8 (8-bit)
             kind, val, n = self._resolve_rm(rm_addr, mod, rm, rex_b, 1)
             tgt = (self.regs.get(val) & 0xFF) if kind == "reg" else self.mem.read_u8(val)
             self._cmp(tgt, self.regs.get(op_reg) & 0xFF, 1)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x3A:
             # cmp r8, r/m8 (8-bit)
             kind, val, n = self._resolve_rm(rm_addr, mod, rm, rex_b, 1)
             src = (self.regs.get(val) & 0xFF) if kind == "reg" else self.mem.read_u8(val)
             self._cmp(self.regs.get(op_reg) & 0xFF, src, 1)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x23:
             # and r, r/m
@@ -1631,19 +2177,19 @@ class Emulator:
                 src = self.mem.read_u32(val)
             mask = (1 << (op_size * 8)) - 1
             self.regs.set(op_reg, self.regs.get(op_reg) & src & mask)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x24:
             # and al, imm8
             imm, _ = self._read_imm(ip, 1)
             self.regs.set(op_reg, (self.regs.get(op_reg) & ~0xFF) | ((self.regs.get(op_reg) & 0xFF) & imm))
-            self.regs.set(15, ip + 1)
+            self.regs.set(REG_RIP, ip + 1)
             return
         if op == 0x25:
             # and eax, imm32 (or rax with REX.W)
-            imm, _ = self._read_imm(ip, 4)
+            imm, _ = self._read_imm32(ip, rex_w)
             self.regs.set(op_reg, self.regs.get(op_reg) & imm)
-            self.regs.set(15, ip + 4)
+            self.regs.set(REG_RIP, ip + 4)
             return
         if op == 0x8D:
             # lea r, [m]
@@ -1652,7 +2198,7 @@ class Emulator:
                 self.regs.set(op_reg, val & 0xFFFFFFFFFFFFFFFF)
             else:
                 raise EmulatorDecodeError("lea with register operand")
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0xFF:
             # Group 5 unified handler:
@@ -1685,7 +2231,7 @@ class Emulator:
                 else:
                     target = self.mem.read_u64(val)
                 self._push(rm_addr + n)
-                self.regs.set(15, target)
+                self.regs.set(REG_RIP, target)
                 return
             elif reg == 3:    # call far m16:64 (segment:offset) — flat mode.
                 # In 64-bit flat memory model, far calls behave like near
@@ -1693,21 +2239,21 @@ class Emulator:
                 # runtimes use this form via __unwind-related helpers.
                 target = self.mem.read_u64(val) if kind != "reg" else self.regs.get(val)
                 self._push(rm_addr + n)
-                self.regs.set(15, target)
+                self.regs.set(REG_RIP, target)
                 return
             elif reg == 4:    # jmp near r/m
                 if kind == "reg":
                     target = self.regs.get(val)
                 else:
                     target = self.mem.read_u64(val)
-                self.regs.set(15, target)
+                self.regs.set(REG_RIP, target)
                 return
             elif reg == 5:    # jmp far m16:64 — same flat-mode simplification.
                 if kind == "reg":
                     target = self.regs.get(val)
                 else:
                     target = self.mem.read_u64(val)
-                self.regs.set(15, target)
+                self.regs.set(REG_RIP, target)
                 return
             elif reg == 6:    # push r/m
                 if kind == "reg":
@@ -1724,7 +2270,7 @@ class Emulator:
             else:
                 raise EmulatorDecodeError(
                     f"unsupported 0xFF /{reg} at 0x{ip-1:x}")
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x80:
             # Byte immediate group 1: /0 add, /1 or, /2 adc, /3 sbb,
@@ -1765,7 +2311,7 @@ class Emulator:
                     self.regs.set(val, (self.regs.get(val) & ~0xFF) | res)
                 elif kind == "mem8" or kind == "mem":
                     self.mem.write_u8(val, res & 0xFF)
-            self.regs.set(15, rm_addr + n + m)
+            self.regs.set(REG_RIP, rm_addr + n + m)
             return
         if op == 0x81:
             # /4 and, /5 sub, /6 xor, /7 cmp.  Operands are 16/32/64.
@@ -1812,7 +2358,7 @@ class Emulator:
                     self.mem.write_u64(val, res)
                 elif kind == "mem32":
                     self.mem.write_u32(val, res)
-            self.regs.set(15, rm_addr + n + m)
+            self.regs.set(REG_RIP, rm_addr + n + m)
             return
         if op == 0x69:
             # imul r, r/m, imm32
@@ -1831,7 +2377,7 @@ class Emulator:
             self.regs.set(op_reg, res & mask)
             self.regs.cf = 0
             self.regs.of = 0
-            self.regs.set(15, rm_addr + n + m)
+            self.regs.set(REG_RIP, rm_addr + n + m)
             return
         if op == 0x6B:
             # imul r, r/m, imm8
@@ -1850,7 +2396,7 @@ class Emulator:
             self.regs.set(op_reg, res & mask)
             self.regs.cf = 0
             self.regs.of = 0
-            self.regs.set(15, rm_addr + n + m)
+            self.regs.set(REG_RIP, rm_addr + n + m)
             return
         if op == 0xC7:
             kind, val, n = self._resolve_rm(rm_addr, mod, rm, rex_b, op_size)
@@ -1869,7 +2415,7 @@ class Emulator:
                     self.regs.set(val, self._signed(imm, 32))
                 else:
                     self.regs.set(val, imm & ((1 << (op_size * 8)) - 1))
-            self.regs.set(15, rm_addr + n + m)
+            self.regs.set(REG_RIP, rm_addr + n + m)
             return
         if op == 0xC6:
             # mov r/m8, imm8 (/0).  Other reg fields are illegal.
@@ -1879,7 +2425,7 @@ class Emulator:
                 self.mem.write_u8(val, imm & 0xFF)
             elif kind == "reg":
                 self.regs.set(val, (self.regs.get(val) & ~0xFF) | (imm & 0xFF))
-            self.regs.set(15, rm_addr + n + m)
+            self.regs.set(REG_RIP, rm_addr + n + m)
             return
         if op == 0xD0:
             # Shift group 2 by 1, 8-bit operands.
@@ -1900,7 +2446,7 @@ class Emulator:
                 self.regs.set(val, (self.regs.get(val) & ~0xFF) | res)
             else:
                 self.mem.write_u8(val, res & 0xFF)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0xD1:
             # Shift group 2 by 1, 16/32/64-bit operands.
@@ -1927,7 +2473,7 @@ class Emulator:
                 self.mem.write_u64(val, res)
             elif kind == "mem32":
                 self.mem.write_u32(val, res)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0xD2:
             # Shift group 2 by cl, 8-bit operands.
@@ -1955,7 +2501,7 @@ class Emulator:
                 self.regs.set(val, (self.regs.get(val) & ~0xFF) | res)
             else:
                 self.mem.write_u8(val, res & 0xFF)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0xD3:
             # Shift group 2 by cl, 16/32/64-bit operands.
@@ -1990,7 +2536,7 @@ class Emulator:
                 self.mem.write_u64(val, res)
             elif kind == "mem32":
                 self.mem.write_u32(val, res)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0xDB:
             # x87 FPU escape.  We don't emulate the FPU stack at all,
@@ -1998,13 +2544,13 @@ class Emulator:
             # We do, however, advance RIP past the operand so the
             # decoder sees the next real instruction.
             _kind, _val, n = self._decode_modrm(rm_addr, mod, rm, rex_b)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op in (0xD8, 0xD9, 0xDA, 0xDC, 0xDD, 0xDE, 0xDF):
             # Other x87 FPU escapes -- same skip-without-state-change
             # pattern as 0xDB above.
             _kind, _val, n = self._decode_modrm(rm_addr, mod, rm, rex_b)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0xC0:
             # Shift group 2 by imm8, byte-operand version: /0 rol,
@@ -2050,7 +2596,7 @@ class Emulator:
                 self.regs.set(val, (self.regs.get(val) & ~0xFF) | res)
             else:
                 self.mem.write_u8(val, res & 0xFF)
-            self.regs.set(15, rm_addr + n + m)
+            self.regs.set(REG_RIP, rm_addr + n + m)
             return
         if op == 0xC1:
             # Shift group 2 by imm8: /0 rol, /1 ror, /2 rcl,
@@ -2092,7 +2638,7 @@ class Emulator:
                 self.mem.write_u64(val, res)
             elif kind == "mem32":
                 self.mem.write_u32(val, res)
-            self.regs.set(15, rm_addr + n + m)
+            self.regs.set(REG_RIP, rm_addr + n + m)
             return
         if op == 0xF7:
             # Group 3 (r/m, /0 test; /4 mul; /5 imul; /6 div; /7 idiv;
@@ -2110,7 +2656,7 @@ class Emulator:
                 imm, m = self._read_imm(rm_addr + n, 4)
                 self._cmp(tgt, self._signed(imm, 32) if op_size == 8 else imm,
                           op_size)
-                self.regs.set(15, rm_addr + n + m)
+                self.regs.set(REG_RIP, rm_addr + n + m)
                 return
             if reg == 2:
                 res = (~tgt) & mask        # NOT
@@ -2122,7 +2668,7 @@ class Emulator:
                 self.regs.set(0, res_full & mask)
                 if op_size == 8:
                     self.regs.set(REG_RDX, (res_full >> 64) & mask)
-                self.regs.set(15, rm_addr + n)
+                self.regs.set(REG_RIP, rm_addr + n)
                 return
             else:
                 # div / idiv / imul -- treat as identity
@@ -2135,7 +2681,7 @@ class Emulator:
                 self.mem.write_u32(val, res)
             elif kind == "mem16":
                 self.mem.write_u16(val, res)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0xF6:
             # Group 3 byte-operand version: /0 test, /2 not, /3 neg,
@@ -2148,7 +2694,7 @@ class Emulator:
             if reg == 0:        # test r/m8, imm8
                 imm, m = self._read_imm(rm_addr + n, 1)
                 self._cmp(tgt, imm, 1)
-                self.regs.set(15, rm_addr + n + m)
+                self.regs.set(REG_RIP, rm_addr + n + m)
                 return
             if reg == 2:        # NOT
                 res = (~tgt) & 0xFF
@@ -2158,7 +2704,7 @@ class Emulator:
                 res = (self.regs.get(REG_RAX) & 0xFF) * tgt
                 self.regs.set(REG_RAX,
                               (self.regs.get(REG_RAX) & ~0xFFFF) | (res & 0xFFFF))
-                self.regs.set(15, rm_addr + n)
+                self.regs.set(REG_RIP, rm_addr + n)
                 return
             else:    # div / idiv / imul -- approximate as identity.
                 res = tgt
@@ -2167,41 +2713,60 @@ class Emulator:
                               (self.regs.get(val) & ~0xFF) | (res & 0xFF))
             else:
                 self.mem.write_u8(val, res & 0xFF)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x83:
-            # /0 add r/m, imm8 /1 or r/m, imm8 /5 sub r/m, imm8 /7 cmp r/m, imm8
+            # Group 1 with a sign-extended 8-bit immediate:
+            # /0 add, /1 or, /2 adc, /3 sbb, /4 and, /5 sub, /6 xor, /7 cmp.
+            # Every /digit must be implemented: a missing one silently
+            # becomes a no-op (the length is still right, so the decoder
+            # stays in sync) and the program then computes garbage.
             kind, val, n = self._resolve_rm(rm_addr, mod, rm, rex_b, op_size)
             imm, m = self._read_imm(rm_addr + n, 1)
             sign_ext = self._signed(imm, 8)
             if kind == "reg":
                 tgt = self.regs.get(val)
+            elif kind == "mem64":
+                tgt = self.mem.read_u64(val)
+            elif kind == "mem32":
+                tgt = self.mem.read_u32(val)
             else:
-                tgt = self.mem.read_u64(val) if kind == "mem64" else self.mem.read_u32(val)
+                tgt = self.mem.read_u16(val)
             mask = (1 << (op_size * 8)) - 1
-            if reg == 0:
+            if reg == 0:        # add
                 res = (tgt + sign_ext) & mask
-                if kind == "reg":
-                    self.regs.set(val, res)
-                else:
-                    self.mem.write_u64(val, res)
                 self._cmp_arith(tgt, sign_ext, res, op_size)
-            elif reg == 1:
-                res = tgt | sign_ext
-                if kind == "reg":
-                    self.regs.set(val, res)
-                else:
-                    self.mem.write_u64(val, res)
-            elif reg == 5:
-                res = (tgt - sign_ext) & mask
-                if kind == "reg":
-                    self.regs.set(val, res)
-                else:
-                    self.mem.write_u64(val, res)
-                self._cmp_arith(tgt, sign_ext, res, op_size)
-            elif reg == 7:
+            elif reg == 1:    # or
+                res = (tgt | sign_ext) & mask
+            elif reg == 2:    # adc
+                res = (tgt + sign_ext + self.regs.cf) & mask
+                self._cmp_arith(tgt, sign_ext + self.regs.cf, res, op_size)
+            elif reg == 3:    # sbb
+                res = (tgt - sign_ext - self.regs.cf) & mask
+                self._cmp_arith(tgt, sign_ext + self.regs.cf, res, op_size)
+            elif reg == 4:    # and
+                res = (tgt & sign_ext) & mask
                 self._cmp(tgt, sign_ext, op_size)
-            self.regs.set(15, rm_addr + n + m)
+            elif reg == 5:    # sub
+                res = (tgt - sign_ext) & mask
+                self._cmp_arith(tgt, sign_ext, res, op_size)
+            elif reg == 6:    # xor
+                res = (tgt ^ sign_ext) & mask
+            elif reg == 7:    # cmp
+                self._cmp(tgt, sign_ext, op_size)
+                res = tgt
+            else:
+                res = tgt
+            if reg != 7:
+                if kind == "reg":
+                    self.regs.set(val, res)
+                elif op_size == 8:
+                    self.mem.write_u64(val, res)
+                elif op_size == 4:
+                    self.mem.write_u32(val, res)
+                else:
+                    self.mem.write_u16(val, res)
+            self.regs.set(REG_RIP, rm_addr + n + m)
             return
         if op == 0x63:
             # movsxd r64, r/m32 -- sign-extend 32-bit to 64-bit.
@@ -2215,7 +2780,7 @@ class Emulator:
             else:
                 src = 0
             self.regs.set(op_reg, self._signed(src, 32))
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0x0F and not rex_w:
             # shouldn't reach here normally
@@ -2223,19 +2788,116 @@ class Emulator:
         raise EmulatorDecodeError(
             f"unsupported opcode 0x{op:02x} at 0x{ip-1:x}")
 
+    def _sse_move(self, op: int, ip: int, rex: int, rex_r: int,
+                  rex_b: bool) -> None:
+        """Execute a legacy SSE data-move instruction.
+
+        Handles the ``0F``-escaped moves the CRT relies on:
+        MOVUPS/MOVUPD/MOVSS/MOVSD (0F 10/11), MOVAPS/MOVAPD (0F 28/29),
+        MOVDQA/MOVDQU (0F 6F/7F), MOVD/MOVQ (0F 6E/7E) and MOVQ (0F D6).
+        The prefix recorded in ``self._pfx`` decides whether an
+        unprefixed move is 128 bits wide or a scalar 32/64 bit move.
+        """
+        pfx = self._pfx
+        modrm = self.mem.read_u8(ip)
+        mod = (modrm >> 6) & 3
+        reg = ((modrm >> 3) & 7) | rex_r
+        rm = modrm & 7
+        rm_idx = rm | (8 if rex_b else 0)
+        rm_addr = ip + 1
+        kind, val, n = self._decode_modrm(rm_addr, mod, rm, rex_b)
+
+        # MOVD/MOVQ (0F 6E/7E) address a general purpose register; the
+        # other forms address a vector register.
+        gpr_operand = op in (0x6E, 0x7E) and not (pfx & PFX_F3)
+
+        def _load(nbytes: int) -> int:
+            mask = (1 << (nbytes * 8)) - 1
+            if kind == "reg":
+                if gpr_operand:
+                    return self.regs.get(rm_idx) & mask
+                return self.ymm[rm_idx] & mask
+            return int.from_bytes(self.mem.read(val, nbytes), "little")
+
+        def _store(value: int, nbytes: int) -> None:
+            mask = (1 << (nbytes * 8)) - 1
+            if kind == "reg":
+                if gpr_operand:
+                    self.regs.set(rm_idx, value & mask)
+                else:
+                    self.ymm[rm_idx] = value & mask
+            else:
+                self.mem.write(val, (value & mask).to_bytes(nbytes, "little"))
+
+        def _set_xmm(index: int, value: int, nbytes: int) -> None:
+            """Write the low ``nbytes`` of a vector register.
+
+            A full 128-bit write zeroes the upper half, exactly as the
+            hardware does.  A scalar (32/64 bit) write leaves the rest
+            of the register alone, which is what MOVSS/MOVSD do.
+            """
+            if nbytes >= 16:
+                self.ymm[index] = value & ((1 << 128) - 1)
+            else:
+                mask = (1 << (nbytes * 8)) - 1
+                self.ymm[index] = (self.ymm[index] & ~mask) | (value & mask)
+
+        if op in (0x10, 0x11):
+            if pfx & PFX_F3:
+                nbytes = 4            # MOVSS
+            elif pfx & PFX_F2:
+                nbytes = 8            # MOVSD
+            else:
+                nbytes = 16           # MOVUPS / MOVUPD
+        elif op in (0x28, 0x29, 0x6F, 0x7F):
+            nbytes = 16
+        elif op in (0x6E, 0x7E):
+            nbytes = 8 if (rex & 0x8) else 4
+        else:
+            nbytes = 8               # 0xD6 -- MOVQ
+
+        if op in (0x10, 0x28, 0x6F, 0x6E):
+            # Load: memory (or register) -> vector register.
+            _set_xmm(reg, _load(nbytes), nbytes)
+        elif op in (0x11, 0x29, 0x7F):
+            # Store: vector register -> memory.
+            _store(self.ymm[reg], nbytes)
+        elif op == 0x7E:
+            if pfx & PFX_F3:
+                # F3 0F 7E: MOVQ xmm, xmm/m64
+                _set_xmm(reg, _load(8), 8)
+            else:
+                # MOVD / MOVQ: vector register -> r/m
+                _store(self.ymm[reg], nbytes)
+        else:
+            # 0xD6 -- MOVQ
+            if pfx & PFX_F3:
+                _set_xmm(reg, _load(8), 8)
+            else:
+                _store(self.ymm[reg], 8)
+
+        self.regs.set(REG_RIP, rm_addr + n)
+
     def _decode_twobyte(self, op: int, ip: int, rex: int, rex_w: int,
                           rex_r: int, rex_x: int, rex_b: int,
                           op_size: int) -> None:
+        # Legacy SSE data moves.  The x64 ABI makes SSE2 mandatory, so the
+        # CRT copies its locale tables with MOVUPS whether we like it or
+        # not; treating these as no-ops silently corrupts every struct the
+        # CRT copies.
+        if op in (0x10, 0x11, 0x28, 0x29, 0x6F, 0x7F, 0x6E, 0x7E, 0xD6):
+            self._sse_move(op, ip, rex, rex_r, rex_b)
+            return
         # MMX/SSE "skip" -- the legacy and SSE data-move opcodes we
         # don't model state for.  We consume their ModR/M (+ optional
         # SIB/disp) and advance RIP.  State is unchanged.
-        if op in (0x6E, 0x7E, 0x6F, 0x7F, 0x10, 0x11, 0x12, 0x13, 0x14,
-                  0x15, 0x16, 0x17, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D,
+        if op in (0x12, 0x13, 0x14,
+                  0x15, 0x16, 0x17, 0x2A, 0x2B, 0x2C, 0x2D,
                   0x2E, 0x2F, 0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56,
                   0x57, 0x58, 0x59, 0x5A, 0x5B, 0x5C, 0x5D, 0x5E, 0x5F,
                   0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68,
                   0x69, 0x6A, 0x6B, 0x6C, 0x6D, 0xAE, 0xC2, 0xC3, 0xC4,
-                  0xC5, 0xC6, 0xD0, 0xD1, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6,
+                  0xC5, 0xC6, 0xD0, 0xD1, 0xD2, 0xD3, 0xD4, 0xD5,
                   0xD7, 0xD8, 0xD9, 0xDA, 0xDB, 0xDC, 0xDD, 0xDE, 0xDF,
                   0xE0, 0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8,
                   0xE9, 0xEA, 0xEB, 0xEC, 0xED, 0xEE, 0xEF, 0xF0, 0xF1,
@@ -2246,30 +2908,13 @@ class Emulator:
             mod = (modrm >> 6) & 3
             rm = modrm & 7
             _kind, _val, n = self._resolve_rm(rm_addr, mod, rm, rex_b)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
-        # Conditional jumps.
-        if op in (0x84, 0x85, 0x8C, 0x8E, 0x8D, 0x8F):
-            disp, _ = self._read_imm(ip, 4)
-            target = ip + 4 + self._signed(disp, 32)
-            taken = False
-            if op == 0x84:
-                taken = self.regs.zf == 1
-            elif op == 0x85:
-                taken = self.regs.zf == 0
-            elif op == 0x8D:
-                taken = self.regs.sf == self.regs.of
-            elif op == 0x8E:
-                taken = self.regs.sf != self.regs.of
-            elif op == 0x8C:
-                taken = self.regs.cf == 1
-            elif op == 0x8F:
-                taken = self.regs.cf == 0
-            if taken:
-                self.regs.set(15, target)
-            else:
-                self.regs.set(15, ip)
-            return
+        # Conditional jumps (0F 80..0F 8F) are handled by the dedicated
+        # block further down, which covers the whole range with the
+        # canonical flag semantics.  An earlier partial block used to
+        # shadow it and got 0F 8C (JL) wrong, so it is deliberately
+        # absent here.
         if op == 0xBA:
             # bt/bts/btr/btc r/m, imm8 -- 0F BA requires a ModR/M and
             # an immediate byte.  Read them here.
@@ -2306,7 +2951,59 @@ class Emulator:
                     self.mem.write_u64(val, new)
                 elif kind == "mem32":
                     self.mem.write_u32(val, new)
-            self.regs.set(15, rm_addr + n + m)
+            self.regs.set(REG_RIP, rm_addr + n + m)
+            return
+        if op in (0xC0, 0xC1):
+            # XADD r/m, reg -- exchange and add.  The destination ends up
+            # holding the sum and the register ends up holding the
+            # *old* value of the destination.  The MSVC CRT uses the
+            # LOCK-prefixed form for its atomic reference counting.
+            size = 1 if op == 0xC0 else op_size
+            modrm = self.mem.read_u8(ip)
+            mod = (modrm >> 6) & 3
+            reg = (modrm >> 3) & 7
+            rm = modrm & 7
+            op_reg = (reg + rex_r) & 0xF if (rex & 0x4) else reg
+            rm_addr = ip + 1
+            kind, val, n = self._resolve_rm(rm_addr, mod, rm, rex_b, size)
+            src = self.regs.get(op_reg)
+            if kind == "reg":
+                tgt = self.regs.get(val)
+            elif kind == "mem64":
+                tgt = self.mem.read_u64(val)
+            elif kind == "mem32":
+                tgt = self.mem.read_u32(val)
+            elif kind == "mem16":
+                tgt = int.from_bytes(self.mem.read(val, 2), "little")
+            else:
+                tgt = self.mem.read_u8(val)
+            mask = (1 << (size * 8)) - 1
+            total = (tgt & mask) + (src & mask)
+            self._add_flags(tgt, src, total, size)
+            old_dst = tgt & mask
+            new_dst = total & mask
+            if kind == "reg":
+                self.regs.set(val, (self.regs.get(val) & ~mask) | new_dst)
+            elif kind == "mem64":
+                self.mem.write_u64(val, new_dst)
+            elif kind == "mem32":
+                self.mem.write_u32(val, new_dst)
+            elif kind == "mem16":
+                self.mem.write(val, (new_dst & 0xFFFF).to_bytes(2, "little"))
+            else:
+                self.mem.write_u8(val, new_dst & 0xFF)
+            # The register receives the destination's previous value.
+            self.regs.set(op_reg, (self.regs.get(op_reg) & ~mask) | old_dst)
+            self.regs.set(REG_RIP, rm_addr + n)
+            return
+        if op == 0x31:
+            # RDTSC -- read the time-stamp counter into EDX:EAX.  The
+            # CRT uses it to seed the stack cookie, so it only has to
+            # be monotonically increasing.
+            self._tsc += 0x100
+            self.regs.set(REG_RAX, self._tsc & 0xFFFFFFFF)
+            self.regs.set(REG_RDX, (self._tsc >> 32) & 0xFFFFFFFF)
+            self.regs.set(REG_RIP, ip)
             return
         if op == 0xA2:
             # cpuid: returns processor info into eax/ebx/ecx/edx.
@@ -2329,9 +3026,13 @@ class Emulator:
                 self.regs.set(REG_RBX, 0)
                 self.regs.set(REG_RCX, 0)
                 self.regs.set(REG_RDX, 0)
-            # cpuid reads an extra ModR/M byte in the encoded form (3-byte
-            # encoding: 0F A2 ModR/M); skip it.
-            self.regs.set(15, ip + 2)
+            # CPUID is encoded as the two-byte ``0F A2`` with *no*
+            # ModR/M byte.  ``ip`` already points past the 0F escape,
+            # so the instruction ends at ``ip`` -- advancing by two
+            # extra bytes used to eat the following opcode and
+            # desynchronise the decoder (the CRT's CPU vendor check
+            # was decoded as ASCII).
+            self.regs.set(REG_RIP, ip)
             return
         if op in (0x80, 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87,
               0x88, 0x89, 0x8A, 0x8B, 0x8C, 0x8D, 0x8E, 0x8F):
@@ -2355,7 +3056,10 @@ class Emulator:
             elif op == 0x8D: taken = self.regs.sf == self.regs.of   # JGE
             elif op == 0x8E: taken = self.regs.zf == 1 or self.regs.sf != self.regs.of  # JLE
             elif op == 0x8F: taken = self.regs.zf == 0 and self.regs.sf == self.regs.of  # JG
-            self.regs.set(15, target if taken else ip)
+            # ``ip`` points at the 32-bit displacement, so the fall-through
+            # address is ``ip + 4``.  Using ``ip`` would re-execute the
+            # displacement bytes as an instruction and desync the decoder.
+            self.regs.set(REG_RIP, target if taken else ip + 4)
             return
         if op == 0x1F:
             # Multi-byte NOP (0F 1F /0).  Parse the ModR/M (+SIB +disp)
@@ -2365,7 +3069,7 @@ class Emulator:
             rm = modrm & 7
             rm_addr = ip + 1
             _, _, n = self._resolve_rm(rm_addr, mod, rm, rex_b, op_size)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0xB6:
             # movzx r, r/m8
@@ -2381,7 +3085,7 @@ class Emulator:
             else:
                 src = self.mem.read_u8(val)
             self.regs.set(op_reg, src)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0xB7:
             modrm = self.mem.read_u8(ip)
@@ -2396,7 +3100,7 @@ class Emulator:
             else:
                 src = struct.unpack("<H", self.mem.read(val, 2))[0]
             self.regs.set(op_reg, src)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         # CMOVcc -- conditional move.
         if 0x40 <= op <= 0x4F:
@@ -2458,7 +3162,7 @@ class Emulator:
                 # Mask src to op_size before storing in destination.
                 mask = (1 << (op_size * 8)) - 1
                 self.regs.set(op_reg, src & mask)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         if op == 0xAF:
             # imul r, r/m -- two-operand signed multiply.  Flags OF/CF
@@ -2500,7 +3204,7 @@ class Emulator:
                 b = self._signed(src, 64)
                 res = (a * b) & mask
                 self.regs.set(op_reg, res)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         # SETcc r/m8 (0F 90-9F)
         if 0x90 <= op <= 0x9F:
@@ -2516,7 +3220,7 @@ class Emulator:
                               (self.regs.get(val) & ~0xFF) | byte_val)
             else:
                 self.mem.write_u8(val, byte_val)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         # BSF r, r/m (0F BC) and BSR r, r/m (0F BD)
         if op in (0xBC, 0xBD):
@@ -2542,7 +3246,7 @@ class Emulator:
                 else:               # bsr: highest set bit
                     idx = src.bit_length() - 1
                 self.regs.set(op_reg, idx)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         # BSWAP r32/r64 (0F C8-CF)
         if 0xC8 <= op <= 0xCF:
@@ -2557,7 +3261,7 @@ class Emulator:
                 self.regs.set(reg,
                               (v & ~0xFFFFFFFF)
                               | int.from_bytes(b, "big"))
-            self.regs.set(15, ip)
+            self.regs.set(REG_RIP, ip)
             return
         # MOVZX r, r/m8 (0F B6) and MOVSX r, r/m8 (0F BE)
         if op in (0xB6, 0xBE, 0xB7, 0xBF):
@@ -2581,7 +3285,7 @@ class Emulator:
                     (1 << (op_size * 8)) - 1)
             mask = (1 << (op_size * 8)) - 1
             self.regs.set(op_reg, src & mask)
-            self.regs.set(15, rm_addr + n)
+            self.regs.set(REG_RIP, rm_addr + n)
             return
         raise EmulatorDecodeError(
             f"unsupported 2-byte opcode 0F {op:02x} at 0x{ip-2:x}")
@@ -2590,15 +3294,74 @@ class Emulator:
     # Flag updates
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _parity(value: int) -> int:
+        """Return the x86 parity flag for the low byte of ``value``.
+
+        PF is 1 when the low byte has an even number of set bits.
+        """
+        return 1 if (bin(value & 0xFF).count("1") & 1) == 0 else 0
+
+    def _logic(self, r: int, op_size: int) -> None:
+        """Set the flags for a logical operation (AND/OR/XOR/TEST).
+
+        Logical operations set ZF, SF and PF from the result and clear
+        both CF and OF.
+        """
+        mask = (1 << (op_size * 8)) - 1
+        r &= mask
+        self.regs.zf = 1 if r == 0 else 0
+        self.regs.sf = 1 if r & (1 << (op_size * 8 - 1)) else 0
+        self.regs.pf = self._parity(r)
+        self.regs.cf = 0
+        self.regs.of = 0
+
+    def _test(self, a: int, b: int, op_size: int) -> None:
+        """Set the flags for ``TEST r/m, r``.
+
+        TEST computes ``a AND b`` and discards the result, but the
+        flags are those of the *logical* operation -- in particular CF
+        and OF are cleared.  Implementing TEST with subtraction
+        semantics (as a plain CMP would) is wrong: ``test rax, rax``
+        with RAX == 1 must leave ZF clear, while a subtraction of 1 - 1
+        would set it and make the following ``je`` fire.
+        """
+        mask = (1 << (op_size * 8)) - 1
+        self._logic((a & b) & mask, op_size)
+
     def _cmp(self, a: int, b: int, op_size: int) -> None:
         mask = (1 << (op_size * 8)) - 1
         a &= mask
         b &= mask
         r = (a - b) & mask
+        sign_bit = 1 << (op_size * 8 - 1)
         self.regs.zf = 1 if r == 0 else 0
-        self.regs.sf = 1 if r & (1 << (op_size * 8 - 1)) else 0
+        self.regs.sf = 1 if r & sign_bit else 0
+        self.regs.pf = self._parity(r)
         # Carry if borrow occurred (a < b for unsigned subtraction).
         self.regs.cf = 1 if a < b else 0
+        # Overflow: the operands differ in sign and so does the result.
+        self.regs.of = 1 if (((a ^ b) & sign_bit)
+                              and ((a ^ r) & sign_bit)) else 0
+
+    def _add_flags(self, a: int, b: int, total: int, op_size: int) -> None:
+        """Set the flags for an ADD result.
+
+        ``total`` is the *unmasked* sum so that the carry out of the top
+        bit can be observed.
+        """
+        mask = (1 << (op_size * 8)) - 1
+        sign_bit = 1 << (op_size * 8 - 1)
+        a &= mask
+        b &= mask
+        r = total & mask
+        self.regs.zf = 1 if r == 0 else 0
+        self.regs.sf = 1 if r & sign_bit else 0
+        self.regs.pf = self._parity(r)
+        self.regs.cf = 1 if total > mask else 0
+        # Signed overflow: the operands share a sign that the result does
+        # not.
+        self.regs.of = 1 if (((a ^ r) & (b ^ r)) & sign_bit) else 0
 
     def _test_cc(self, low: int) -> bool:
         """Evaluate condition-code ``low`` (0x0-0xF) against flags.
@@ -2632,6 +3395,7 @@ class Emulator:
         mask = (1 << (op_size * 8)) - 1
         self.regs.zf = 1 if r == 0 else 0
         self.regs.sf = 1 if r & (1 << (op_size * 8 - 1)) else 0
+        self.regs.pf = self._parity(r)
 
     # ------------------------------------------------------------------
     # Stack operations
@@ -2666,8 +3430,11 @@ class Emulator:
     # carries references to the register list, flag scalars, and a
     # bytearray view of memory.  This minimises attribute lookups.
 
+    # Slot names for the register list.  Slots 0..15 are the guest's
+    # general purpose registers (slot 15 is ``r15``); slot 16 is RIP.
     _JIT_REGS = ("r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7",
-                 "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15")
+                 "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15",
+                 "rip")
 
     def _jit_state(self) -> Dict[str, Any]:
         """Return a dict that the JIT'd code uses for state."""
@@ -2861,7 +3628,7 @@ class Emulator:
                 return self._compile_block(block_start, body, length)
         # Hit the max_insns / max_block_bytes guard without reaching a
         # control-flow instruction.  We deliberately refuse to JIT this:
-        # a truncated block would leave r[15] pointing at whatever the
+        # a truncated block would leave r[16] pointing at whatever the
         # last emitted instruction happened to set, which desyncs the
         # decoder.  The interpreter handles it one instruction at a time.
         return None
@@ -2899,10 +3666,50 @@ class Emulator:
         ``ip``, or ``None`` if the length can't be determined.
 
         This is a pure read of the byte stream -- no register or memory
-        writes, no thunk dispatch.
+        writes, no thunk dispatch.  It is the emulator's independent
+        second opinion about instruction boundaries: the JIT block
+        emitter computes lengths on its own, and ``_validate_block``
+        compares the two.  A disagreement means one of them is wrong,
+        so this function has to follow the x86-64 encoding rules
+        exactly -- in particular it must not mistake a two-byte
+        ``0F`` escape for a ModR/M byte, must include the immediate
+        carried by the 0F38/0F3A maps, and must treat ``0F A2``
+        (CPUID) as a two-byte instruction with no ModR/M at all.
         """
         b0 = self.mem.read_u8(ip)
+
+        # -- VEX / EVEX -------------------------------------------------
+        # The VEX prefix and the opcode byte are part of the
+        # instruction, and the 0F3A map always adds an 8-bit
+        # immediate -- even in the register form.
+        if b0 == 0xC5:                       # two-byte VEX
+            opcode = self.mem.read_u8(ip + 2)
+            if opcode in _VEX_NO_MODRM:
+                return ip + 3               # VZEROUPPER / VZEROALL
+            modrm_off = ip + 3
+            nxt = modrm_off + 1 + self._modrm_tail(
+                modrm_off, self.mem.read_u8(modrm_off))
+            return nxt + _vex_imm_bytes(VEX_MAP_0F, opcode)
+        if b0 == 0xC4:                       # three-byte VEX
+            vex1 = self.mem.read_u8(ip + 1)
+            mm = vex1 & 0x1F
+            opcode = self.mem.read_u8(ip + 3)
+            if mm == VEX_MAP_0F and opcode in _VEX_NO_MODRM:
+                return ip + 4               # VZEROUPPER / VZEROALL
+            modrm_off = ip + 4
+            nxt = modrm_off + 1 + self._modrm_tail(
+                modrm_off, self.mem.read_u8(modrm_off))
+            return nxt + _vex_imm_bytes(mm, opcode)
+        if b0 == 0x62:                       # EVEX
+            modrm_off = ip + 5
+            nxt = modrm_off + 1 + self._modrm_tail(
+                modrm_off, self.mem.read_u8(modrm_off))
+            return nxt
+
+        # -- prefixes ---------------------------------------------------
+        rex_byte = 0
         while 0x40 <= b0 <= 0x4F:      # REX prefixes
+            rex_byte = b0
             ip += 1
             b0 = self.mem.read_u8(ip)
         if b0 in (0x66, 0x67, 0xF0, 0xF2, 0xF3,
@@ -2910,80 +3717,90 @@ class Emulator:
             ip += 1
             b0 = self.mem.read_u8(ip)
             while 0x40 <= b0 <= 0x4F:
+                rex_byte = b0
                 ip += 1
                 b0 = self.mem.read_u8(ip)
         ip += 1                        # opcode byte
 
-        # Opcodes with no ModR/M and no immediate.
-        no_modrm = {
-            0x04, 0x05, 0x0C, 0x0D, 0x14, 0x15, 0x1C, 0x1D, 0x24, 0x25,
-            0x2C, 0x2D, 0x34, 0x35, 0x3C, 0x3D,
-            0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47,
-            0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x4F,
-            0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57,
-            0x58, 0x59, 0x5A, 0x5B, 0x5C, 0x5D, 0x5E, 0x5F,
-            0x60, 0x61, 0x63, 0x90, 0x91, 0x98, 0x99, 0x9C, 0x9D,
-            0x9E, 0x9F, 0xA4, 0xA5, 0xA6, 0xA7, 0xAA, 0xAB,
-            0xAC, 0xAD, 0xAE, 0xAF,
-            0xC2, 0xC3, 0xC9, 0xCA, 0xCC, 0xCD, 0xD7,
-            0xE8, 0xE9, 0xEA, 0xEB, 0xF4, 0xF5, 0xF8, 0xF9,
-            0xFA, 0xFB, 0xFC, 0xFD,
-        }
-        # ModR/M + imm8/imm16/imm32/imm64.
-        modrm_imm8 = {
-            0x80, 0x82, 0x83, 0xC0, 0xC1, 0xC6,
-            0x6A, 0x6B, 0xA8, 0xA9, 0xB0, 0xB1, 0xB2, 0xB3, 0xB4,
-            0xB5, 0xB6, 0xB7, 0xC8, 0xE0, 0xE1, 0xE2, 0xE3,
-            0xE4, 0xE5, 0xE6, 0xE7, 0xD4, 0xD5,
-        }
-        modrm_imm16 = {0xC2,}
-        modrm_imm32 = {0x81, 0xA1, 0xA2, 0xA3, 0xC2}
-        modrm_rel32 = {0x0F80, 0x0F81, 0x0F82, 0x0F83, 0x0F84, 0x0F85,
-                       0x0F86, 0x0F87, 0x0F88, 0x0F89, 0x0F8A, 0x0F8B,
-                       0x0F8C, 0x0F8D, 0x0F8E, 0x0F8F}
+        def _modrm_end(off: int) -> int:
+            """Return the address just past the ModR/M (+SIB+disp)."""
+            return off + 1 + self._modrm_tail(off, self.mem.read_u8(off))
 
+        # -- two-byte escape (0F) ---------------------------------------
         if b0 == 0x0F:
             b1 = self.mem.read_u8(ip)
-            ip += 1
-            two = 0x0F00 | b1
-            if two in modrm_rel32:
-                modrm = self.mem.read_u8(ip)
-                ip += 1 + self._modrm_tail(ip, modrm)
+            ip += 1                    # past the second opcode byte
+            if b1 in _NO_MODRM_2:
+                return ip
+            if b1 == 0x38:             # three-byte escape, 0F 38 xx
+                b2 = self.mem.read_u8(ip)
+                ip += 1
+                nxt = _modrm_end(ip)
+                return nxt + (1 if b2 in _0F38_IMM8 else 0)
+            if b1 == 0x3A:             # three-byte escape, 0F 3A xx
+                ip += 1
+                nxt = _modrm_end(ip)
+                return nxt + 1         # always an 8-bit immediate
+            if b1 == 0x0F:             # 3DNow!: modrm + imm8
+                return _modrm_end(ip) + 1
+            if 0x80 <= b1 <= 0x8F:     # Jcc rel32 -- no ModR/M
                 return ip + 4
-            # All other 0F opcodes we're willing to reason about take a
-            # ModR/M and nothing else.
-            modrm = self.mem.read_u8(ip)
-            ip += 1 + self._modrm_tail(ip, modrm)
+            if b1 in _MODRM_IMM8_2:
+                return _modrm_end(ip) + 1
+            return _modrm_end(ip)
+
+        # -- one-byte opcodes -------------------------------------------
+        if b0 in _NO_MODRM_1:
             return ip
-        if b0 in no_modrm:
-            return ip
+        if b0 in _IMM8_ONLY_1:
+            return ip + 1
+        if b0 in _IMM32_ONLY_1:
+            return ip + 4
         if 0x70 <= b0 <= 0x7F:         # Jcc rel8
             return ip + 1
-        if b0 in modrm_imm8:
-            modrm = self.mem.read_u8(ip)
-            ip += 1 + self._modrm_tail(ip, modrm)
+        if b0 == 0xEB:                 # jmp rel8
             return ip + 1
-        if b0 in modrm_imm16:
-            modrm = self.mem.read_u8(ip)
-            ip += 1 + self._modrm_tail(ip, modrm)
-            return ip + 2
-        if b0 in modrm_imm32:
-            modrm = self.mem.read_u8(ip)
-            ip += 1 + self._modrm_tail(ip, modrm)
+        if b0 == 0xE8 or b0 == 0xE9:   # call/jmp rel32
             return ip + 4
-        if 0xB8 <= b0 <= 0xBF:         # mov r, imm32/imm64
-            rex = self.mem.read_u8(ip - 1)
-            return ip + (8 if (rex & 0x8) else 4)
-        if 0x50 <= b0 <= 0x5F:
-            return ip
-        if b0 in (0x6C, 0x6D, 0x6E, 0x6F):
-            return ip
-        if 0x70 <= b0 <= 0x7F:
+        if 0xA0 <= b0 <= 0xA3:         # mov moffs -- 64-bit address
+            return ip + 8
+        if 0xB0 <= b0 <= 0xB7:         # mov r8, imm8
             return ip + 1
+        if 0xB8 <= b0 <= 0xBF:         # mov r, imm32/imm64
+            # Only a REX.W prefix turns the 32-bit immediate into an
+            # 8-byte one.  ``rex_byte`` is the *last* REX prefix we
+            # actually saw -- reading the opcode byte here (as an
+            # earlier revision did) mis-detected REX.W for every
+            # plain ``mov eax, imm32`` because 0xB8 has bit 3 set.
+            return ip + (8 if (rex_byte & 0x8) else 4)
+        if b0 == 0xC2:                 # ret imm16
+            return ip + 2
+        if b0 == 0xC8:                 # enter imm16, imm8
+            return ip + 3
+        if b0 == 0xCD:                 # int imm8
+            return ip + 1
+        if b0 in (0xD4, 0xD5):         # aam/aad (invalid in long mode)
+            return ip + 1
+        if b0 == 0xEA:                 # jmp far ptr (invalid in long mode)
+            return ip + 6
+        if 0xE0 <= b0 <= 0xE3:         # loop / jecxz
+            return ip + 1
+        if 0xE4 <= b0 <= 0xE7:         # in / out with an 8-bit port
+            return ip + 1
+        if b0 in _MODRM_IMM8_1:
+            return _modrm_end(ip) + 1
+        if b0 in _MODRM_IMM32_1:
+            return _modrm_end(ip) + 4
+        if b0 in (0xF6, 0xF7):
+            # Group 3: only the TEST forms carry an immediate.
+            modrm = self.mem.read_u8(ip)
+            nxt = _modrm_end(ip)
+            reg = (modrm >> 3) & 7
+            if reg in (0, 1):
+                return nxt + (1 if b0 == 0xF6 else 4)
+            return nxt
         # Generic ModR/M opcode.
-        modrm = self.mem.read_u8(ip)
-        ip += 1 + self._modrm_tail(ip, modrm)
-        return ip
+        return _modrm_end(ip)
 
     @staticmethod
     def _modrm_tail(ip: int, modrm: int) -> int:
@@ -3004,7 +3821,10 @@ class Emulator:
             if rm == 4:
                 return 2             # SIB + disp8
             return 1                 # disp8
-        return 5 if rm == 4 else 4   # SIB + disp32, or disp32
+        if mod == 2:
+            return 5 if rm == 4 else 4   # SIB + disp32, or disp32
+        # mod == 3: register form -- no SIB, no displacement.
+        return 0
 
     def _compile_block(self, start: int, body: List[str], length: int
                         ) -> Tuple[Callable, int]:
@@ -3026,7 +3846,7 @@ class Emulator:
             + "    s['of'] = of\n"
             + "    s['pf'] = pf\n"
             + "    s['df'] = df\n"
-            + "    return r[15]\n"
+            + "    return r[16]\n"
         )
         ns: Dict[str, Any] = {
             "_push": self._jit_push,
@@ -3082,32 +3902,32 @@ class Emulator:
             return (ip, False)
         # ret
         if op == 0xC3:
-            body.append("    r[15] = _pop(r, s)")
+            body.append("    r[16] = _pop(r, s)")
             return (ip, True)
         # ret imm16
         if op == 0xC2:
             imm, _ = self._read_imm(ip, 2)
-            body.append(f"    r[15] = _pop(r, s)")
+            body.append(f"    r[16] = _pop(r, s)")
             body.append(f"    r[4] = (r[4] + {imm}) & 0xFFFFFFFFFFFFFFFF")
             return (ip + 2, True)
         # jmp rel32
         if op == 0xE9:
             disp, _ = self._read_imm(ip, 4)
             target = (ip + 4) + self._signed(disp, 32)
-            body.append(f"    r[15] = {target}")
+            body.append(f"    r[16] = {target}")
             return (ip + 4, True)
         # jmp rel8
         if op == 0xEB:
             disp, _ = self._read_imm(ip, 1)
             target = (ip + 1) + self._signed(disp, 8)
-            body.append(f"    r[15] = {target}")
+            body.append(f"    r[16] = {target}")
             return (ip + 1, True)
         # call rel32
         if op == 0xE8:
             disp, _ = self._read_imm(ip, 4)
             target = (ip + 4) + self._signed(disp, 32)
             body.append(f"    _push(r, s, {ip + 4})")
-            body.append(f"    r[15] = {target}")
+            body.append(f"    r[16] = {target}")
             return (ip + 4, True)
         # short conditional jump
         if 0x70 <= op <= 0x7F:
@@ -3115,9 +3935,9 @@ class Emulator:
             target = (ip + 1) + self._signed(disp, 8)
             cond = self._cond_expr(op)
             body.append(f"    if {cond}:")
-            body.append(f"        r[15] = {target}")
+            body.append(f"        r[16] = {target}")
             body.append("    else:")
-            body.append(f"        r[15] = {ip + 1}")
+            body.append(f"        r[16] = {ip + 1}")
             return (ip + 1, True)
         # ---- Group with ModR/M (memory / register) ----
         # Try a generic ModR/M emitter for the common ALU / data-move
@@ -3182,9 +4002,9 @@ class Emulator:
             target = (ip + 4) + self._signed(disp, 32)
             cond = self._cond_expr(0x80 + (op - 0x80) + 0x10)  # remap
             body.append(f"    if {cond}:")
-            body.append(f"        r[15] = {target}")
+            body.append(f"        r[16] = {target}")
             body.append("    else:")
-            body.append(f"        r[15] = {ip + 4}")
+            body.append(f"        r[16] = {ip + 4}")
             return (ip + 4, True)
         # CMOVcc r, r/m (0F 40-4F)
         if 0x40 <= op <= 0x4F:
@@ -3511,6 +4331,16 @@ class Emulator:
     # Run
     # ------------------------------------------------------------------
 
+    def _record_exit(self, exc: "EmulatorHalt") -> None:
+        """Remember the exit code carried by an :class:`EmulatorHalt`.
+
+        ``ExitProcess(code)`` raises the halt with the process exit
+        code; without this the caller would always see ``0``.
+        """
+        code = getattr(exc, "code", None)
+        if isinstance(code, int) and not isinstance(code, bool):
+            self.exit_code = code & 0xFFFFFFFF
+
     def run(self, *, max_steps: int = 100_000,
             hot_loop_window: int = 4096,
             hot_loop_range: int = 0x4000,
@@ -3558,7 +4388,7 @@ class Emulator:
         jit_s64 = self._jit_store_u64
         for _ in range(max_steps):
             self.steps += 1
-            rip_before = self.regs.get(15)
+            rip_before = self.regs.get(REG_RIP)
             recent.append(rip_before)
             if use_jit:
                 cached = self._block_cache.get(rip_before)
@@ -3571,7 +4401,8 @@ class Emulator:
                         # Couldn't compile -- fall back to step.
                         try:
                             self.step()
-                        except EmulatorHalt:
+                        except EmulatorHalt as exc:
+                            self._record_exit(exc)
                             return self.exit_code
                         if self.stopped:
                             return self.exit_code
@@ -3598,7 +4429,7 @@ class Emulator:
                     new_rip = fn(state, _push, _pop,
                                  jit_l, jit_s, jit_l32, jit_s32,
                                  jit_l64, jit_s64)
-                    self.regs.set(15, new_rip)
+                    self.regs.set(REG_RIP, new_rip)
                     # Write the block's flag results back to the register
                     # file so a following interpreter ``step()`` (or the
                     # next block) observes them.
@@ -3608,14 +4439,16 @@ class Emulator:
                     self.regs.of = state["of"]
                     self.regs.pf = state["pf"]
                     self.regs.df = state["df"]
-                except EmulatorHalt:
+                except EmulatorHalt as exc:
+                    self._record_exit(exc)
                     return self.exit_code
                 if self.stopped:
                     return self.exit_code
             else:
                 try:
                     self.step()
-                except EmulatorHalt:
+                except EmulatorHalt as exc:
+                    self._record_exit(exc)
                     return self.exit_code
                 if self.stopped:
                     return self.exit_code
@@ -3709,7 +4542,7 @@ class Emulator:
                                 r8, rdx, rcx)
                         except Exception as exc:
                             log.warning("fast memcpy failed: %s", exc)
-                    self.regs.set(15, exit_ip)
+                    self.regs.set(REG_RIP, exit_ip)
                     recent.clear()
         return -1
 
@@ -3766,7 +4599,7 @@ def _selftest() -> bool:
         b"\x90"                        # nop
     )
     emu.mem.write(emu.base, code)
-    emu.regs.set(15, emu.base)
+    emu.regs.set(REG_RIP, emu.base)
     rc = emu.run(max_steps=50)
     if rc != 0:
         return False

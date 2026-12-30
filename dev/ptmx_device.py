@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /dev/ptmx — Pseudo-Terminal Master.
+UmerOS /dev/ptmx — Pseudo-Terminal Master.  [TODAY]
 
 FHS 3.0 /dev/ptmx:
   /dev/ptmx — PTY master clone device. Each open() returns a new

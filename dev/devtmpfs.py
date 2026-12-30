@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS devtmpfs — Virtual filesystem population engine.
+UmerOS devtmpfs — Virtual filesystem population engine.  [TODAY]
 
 FHS 3.0 /dev:
   The kernel creates /dev at boot and populates it via devtmpfs.

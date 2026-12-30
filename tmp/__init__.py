@@ -1,7 +1,16 @@
-# UmerOS /tmp — Temporary Filesystem Hierarchy
-# =============================================
-# GPL-3.0 — see LICENSE and README for details.
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
 #
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
 # Implementation of the ``/tmp`` filesystem hierarchy, managing
 # transient files, UNIX socket directories, process locks, tmpwatch /
 # systemd-tmpfiles reaper policies, and high-performance TmpFS.
@@ -18,12 +27,13 @@
 # manager     - TmpManager (master coordinator & global API)
 # cli         - tmp_ctl command-line controller
 #
-# Author: UmerOS Project
-# License: GPL-3.0 (GNU General Public License Version 3)
 # [REFERENCE-ONLY] Not reachable from main.py — see docs/reference_corpus.md
 
 """
 UmerOS /tmp — Temporary Filesystem Hierarchy.
+
+Author:  Umer OS Project
+License: GPL-3.0 (GNU General Public License v3)
 """
 
 from __future__ import annotations
@@ -37,6 +47,8 @@ __all__: list[str] = []
 try:
     from .fhs import (
         DEFAULT_TMP_ROOT,
+        TMP_ROOT_ENV_VAR,
+        default_tmp_root,
         PROTECTED_SOCKET_DIRS,
         RECOMMENDED_PREFIXES,
         FHSValidationResult,
@@ -44,6 +56,8 @@ try:
     )
     __all__ += [
         "DEFAULT_TMP_ROOT",
+        "TMP_ROOT_ENV_VAR",
+        "default_tmp_root",
         "PROTECTED_SOCKET_DIRS",
         "RECOMMENDED_PREFIXES",
         "FHSValidationResult",
@@ -124,6 +138,7 @@ try:
         TmpManager,
         clean_temp,
         get_default_tmp_manager,
+        reset_default_tmp_manager,
         get_temp_dir,
         get_temp_file,
         mktemp,
@@ -132,6 +147,7 @@ try:
         "TmpManager",
         "clean_temp",
         "get_default_tmp_manager",
+        "reset_default_tmp_manager",
         "get_temp_dir",
         "get_temp_file",
         "mktemp",
