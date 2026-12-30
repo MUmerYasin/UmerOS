@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /legal — Master Legal, Compliance & Safety Coordinator
+UmerOS /legal — Master Legal, Compliance & Safety Coordinator [TODAY]
 ============================================================
 
 Central manager for disclaimers, user consent audit trails, open-source

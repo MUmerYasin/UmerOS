@@ -128,5 +128,5 @@ python legal/test_legal.py
 ```
 Or via pytest:
 ```bash
-pytest tests/test_legal.py
+pytest legal/test_legal.py
 ```

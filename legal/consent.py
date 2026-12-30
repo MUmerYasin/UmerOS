@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS Legal & Compliance — Cryptographic Consent Gate & Audit Ledger
+UmerOS Legal & Compliance — Cryptographic Consent Gate & Audit Ledger [TODAY]
 =====================================================================
 
 Implements the mandatory legal liability waiver consent gate, user verification,

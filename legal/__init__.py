@@ -24,7 +24,7 @@
 # [REFERENCE-ONLY] Not reachable from main.py — see docs/reference_corpus.md
 
 """
-UmerOS /legal — Legal, Disclaimer, Consent & Compliance Subsystem.
+UmerOS /legal — Legal, Disclaimer, Consent & Compliance Subsystem. [TODAY]
 """
 
 from __future__ import annotations

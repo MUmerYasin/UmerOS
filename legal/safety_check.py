@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS Legal & Safety — Pre-Execution Safety & Backup Checkpoint Engine
+UmerOS Legal & Safety — Pre-Execution Safety & Backup Checkpoint Engine [TODAY]
 =======================================================================
 
 Enforces the safety mandate from Appendix E:

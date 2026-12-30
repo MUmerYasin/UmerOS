@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS Legal & Compliance — Contributors & Attribution Subsystem
+UmerOS Legal & Compliance — Contributors & Attribution Subsystem [TODAY]
 ===================================================================================
 
 Tracks and credits contributors, open-source maintainers, and AI engineering
@@ -27,6 +27,7 @@ License: GPL-3.0 (GNU General Public License Version 3)
 
 from __future__ import annotations
 
+import enum
 import json
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional
@@ -34,7 +35,9 @@ from typing import Any, Dict, List, Optional
 from .creator_config import get_founder_contact
 
 
-class ContributorRole(str):
+class ContributorRole(str, enum.Enum):
+    """Canonical recognition roles (str mixin so values stay JSON-ready)."""
+
     FOUNDER_AUTHOR = "Founder & Chief Architect"
     AI_PAIRING = "AI Engineering Intelligence"
     KERNEL_DEV = "Kernel & Low-Level Systems"
@@ -78,7 +81,7 @@ class ContributorRecord:
 CANONICAL_CONTRIBUTORS: List[ContributorRecord] = [
     ContributorRecord(
         name="Muhammad Umer Yasin (MUmerYasin)",
-        role=ContributorRole.FOUNDER_AUTHOR,
+        role=ContributorRole.FOUNDER_AUTHOR.value,
         # Contact is loaded from the git-ignored creator config; the
         # default is a non-PII public handle.
         email_or_handle=get_founder_contact(),
@@ -89,7 +92,7 @@ CANONICAL_CONTRIBUTORS: List[ContributorRecord] = [
     
     ContributorRecord(
         name="The Linux Documentation Project (TLDP)",
-        role=ContributorRole.DOCUMENTATION,
+        role=ContributorRole.DOCUMENTATION.value,
         email_or_handle="tldp@tldp.org",
         organization="TLDP Community",
         contributions=["Linux Filesystem Hierarchy Standard Guide", "FSSTND Specifications", "UNIX System V Documentation"],
@@ -97,7 +100,7 @@ CANONICAL_CONTRIBUTORS: List[ContributorRecord] = [
     ),
     ContributorRecord(
         name="Free Standards Group / Linux Foundation",
-        role=ContributorRole.DOCUMENTATION,
+        role=ContributorRole.DOCUMENTATION.value,
         email_or_handle="fhs@freestandards.org",
         organization="Linux Foundation",
         contributions=["Filesystem Hierarchy Standard (FHS 2.3 & 3.0)"],
@@ -123,7 +126,7 @@ class ContributorRegistry:
     def add_contributor(
         self,
         name: str,
-        role: str = ContributorRole.COMMUNITY,
+        role: str = ContributorRole.COMMUNITY.value,
         email_or_handle: str = "",
         organization: str = "Independent",
         contributions: Optional[List[str]] = None,

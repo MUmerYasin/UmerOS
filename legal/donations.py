@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS Legal & Compliance — Donations & Sustainability Subsystem 
+UmerOS Legal & Compliance — Donations & Sustainability Subsystem  [TODAY]
 ==================================================================================
 
 Manages open-source project funding, donor recognition tiers, grant allocations,

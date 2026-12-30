@@ -1,5 +1,5 @@
 """
-UmerOS Legal & Compliance — Licenses & Open-Source Compliance Subsystem
+UmerOS Legal & Compliance — Licenses & Open-Source Compliance Subsystem [TODAY]
 ======================================================================
 
 Provides GPL-3.0-exclusive license compliance scanning, header enforcement,
@@ -104,8 +104,8 @@ class LicenseManager:
                     result.total_files_scanned += 1
                     fp = os.path.join(root, f)
                     try:
-                        with open(fp, "r", encoding="utf-8", errors="ignore") as fo:
-                            content = fo.read(2048)  # Read top 2KB
+                        with open(fp, "r", encoding="utf-8") as fo:
+                            content = fo.read()  # Read the whole file
 
                             # Fail-CLOSED license audit: a file is compliant ONLY
                             # when it carries an explicit GPL-3.0 license DECLARATION. A loose

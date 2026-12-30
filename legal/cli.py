@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS /legal — Command Line Interface (legal_ctl)
+UmerOS /legal — Command Line Interface (legal_ctl) [TODAY]
 ==================================================
 
 Provides command-line management for disclaimers, user consent, open-source

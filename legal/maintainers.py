@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS Legal & Compliance — Maintainers & Authorship Subsystem (Appendix C)
+UmerOS Legal & Compliance — Maintainers & Authorship Subsystem (Appendix C) [TODAY]
 ================================================================================
 
 Maintains maintainer profiles for the core architects and contributors of

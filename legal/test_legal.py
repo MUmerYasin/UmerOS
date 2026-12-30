@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-Comprehensive Test Suite for UmerOS /legal Subsystem
+Comprehensive Test Suite for UmerOS /legal Subsystem [TODAY]
 ====================================================
 
 Verifies disclaimers, user consent gate, contributors, donations,
@@ -26,13 +26,6 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
-# Add project root and legal folder to sys.path
-_leg_dir = Path(__file__).resolve().parent
-_root_dir = _leg_dir.parent
-if str(_root_dir) not in sys.path:
-    sys.path.insert(0, str(_root_dir))
-if str(_leg_dir) not in sys.path:
-    sys.path.insert(0, str(_leg_dir))
 
 
 def test_imports() -> bool:
@@ -394,5 +387,11 @@ def run_all_tests() -> bool:
 
 
 if __name__ == "__main__":
+    # Standalone `python legal/test_legal.py` puts legal/ on sys.path[0];
+    # add only the project root so package-qualified imports resolve, and
+    # never mutate sys.path when collected by pytest (H144).
+    _root_dir = Path(__file__).resolve().parent.parent
+    if str(_root_dir) not in sys.path:
+        sys.path.insert(0, str(_root_dir))
     success = run_all_tests()
     sys.exit(0 if success else 1)

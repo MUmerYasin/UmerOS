@@ -12,7 +12,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 """
-UmerOS Legal & Compliance — Disclaimer & Limitation of Liability Subsystem
+UmerOS Legal & Compliance — Disclaimer & Limitation of Liability Subsystem [TODAY]
 ==========================================================================
 
 Implements official disclaimers, liability waivers, warranty exemptions,
@@ -96,7 +96,7 @@ UMEROS UNIVERSAL OPERATING SYSTEM — LEGAL LIABILITY WAIVER & WARRANTY DISCLAIM
    FITNESS FOR A PARTICULAR PURPOSE, TITLE, AND NON-INFRINGEMENT.
 
 3. LIMITATION OF LIABILITY:
-   IN NO EVENT SHALL THE AUTHORS, COPYRIGHT HOLDERS, DEEPMIND AI ASSISTANTS,
+   IN NO EVENT SHALL THE AUTHORS, COPYRIGHT HOLDERS, AI ASSISTANTS,
    OR CONTRIBUTORS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY,
    WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING FROM, OUT OF,
    OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
